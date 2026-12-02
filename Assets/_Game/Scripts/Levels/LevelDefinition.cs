@@ -1,0 +1,47 @@
+using UnityEngine;
+
+namespace DungeonJam
+{
+    // Настройки одного уровня подземелья (генерация, враги, атмосфера).
+    [CreateAssetMenu(menuName = "Dungeon/Level", fileName = "Level")]
+    public class LevelDefinition : ScriptableObject
+    {
+        public string displayName = "Подземелье";
+
+        [Header("Генерация")]
+        [Min(2)] public int roomCount = 6;
+        public Vector2Int roomSizeMin = new Vector2Int(6, 6);
+        public Vector2Int roomSizeMax = new Vector2Int(10, 10);
+        [Range(0f, 1f)] public float shopChance = 0.4f;
+        [Range(0f, 1f)] public float chestChance = 0.5f;
+        [Range(0f, 1f)] public float pillarChance = 0.5f;
+
+        [Header("Враги")]
+        public EnemyDefinition[] enemyPool;
+        public int enemyBudgetPerRoom = 3;
+        [Tooltip("Если задан — появляется в комнате выхода, портал откроется после победы")]
+        public EnemyDefinition boss;
+        public float enemyHealthMultiplier = 1f;
+        public float enemyDamageMultiplier = 1f;
+        [Tooltip("Портал откроется только когда все враги убиты")]
+        public bool requireClearToExit;
+        [Tooltip("Шанс, что враг появится элитным. -1 = авто (8% + 5% за этаж)")]
+        public float eliteChance = -1f;
+
+        [Header("Сюжет: «монстры носят ваш шмот»")]
+        [Tooltip("Легендарные вещи героя. Один враг на этаже носит одну из них (оружие — под класс кого-то из игроков) и роняет её")]
+        public EquipmentDefinition[] relicPool;
+
+        [Header("Атмосфера")]
+        public Color ambientColor = new Color(0.22f, 0.22f, 0.3f);
+        public Color fogColor = new Color(0.03f, 0.03f, 0.05f);
+        [Tooltip("Туман должен начинаться дальше камеры (~25-35 м), иначе игрок окажется в темноте")]
+        public float fogStart = 38f;
+        public float fogEnd = 85f;
+        public Color moonColor = new Color(0.55f, 0.65f, 0.95f);
+        public float moonIntensity = 0.55f;
+        public Color torchColor = new Color(1f, 0.55f, 0.25f);
+        public float torchIntensity = 6f;
+        [Range(0f, 1f)] public float torchChance = 0.14f;
+    }
+}

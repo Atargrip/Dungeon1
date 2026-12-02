@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61b00712401e47a43ae32138a639841e, type: 3}
+  m_Name: Crossbow
+  m_EditorClassIdentifier: 
+  displayName: "\u0410\u0440\u0431\u0430\u043B\u0435\u0442"
+  shortName: "\u0410\u0440\u0431\u0430\u043B."
+  slot: 0
+  visualPrefab: {fileID: 1767097900847719711, guid: efe88bdb035c9e54aadc1df23800e7f4, type: 3}
+  basePrice: 50
+  family: 1
+  attackStyle: 1
+  damage: 36
+  cooldown: 0.85
+  range: 0
+  arc: 10
+  projectilePrefab: {fileID: 2296029092137223370, guid: c6f2384003a96b64ba1206c6096ebd1b, type: 3}
+  projectileSpeed: 30
+  explosionRadius: 0
+  pierce: 0
+  stun: 0
+  critBonus: 0.1
+  element: 0
+  burnDps: 0
+  slow: 0
+  armor: 0
+  bonusHealth: 0
+  moveSpeedMultiplier: 1

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61b00712401e47a43ae32138a639841e, type: 3}
+  m_Name: Axe
+  m_EditorClassIdentifier: 
+  displayName: "\u0422\u043E\u043F\u043E\u0440"
+  shortName: "\u0422\u043E\u043F\u043E\u0440"
+  slot: 0
+  visualPrefab: {fileID: 162854728999977663, guid: c10683acd2a64424986842abe7231889, type: 3}
+  basePrice: 45
+  family: 0
+  attackStyle: 0
+  damage: 32
+  cooldown: 0.65
+  range: 2.5
+  arc: 210
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 0
+  explosionRadius: 0
+  pierce: 0
+  stun: 0
+  critBonus: 0
+  element: 0
+  burnDps: 0
+  slow: 0
+  armor: 0
+  bonusHealth: 0
+  moveSpeedMultiplier: 1

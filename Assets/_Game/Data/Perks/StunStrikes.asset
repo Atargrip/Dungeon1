@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 584e6a4ab83f5af439976e1966db742c, type: 3}
+  m_Name: StunStrikes
+  m_EditorClassIdentifier: 
+  displayName: "\u041E\u0433\u043B\u0443\u0448\u0430\u044E\u0449\u0438\u0435 \u0443\u0434\u0430\u0440\u044B"
+  shortName: "\u041E\u0413\u041B\u0423\u0428"
+  description: "\u0423\u0434\u0430\u0440\u044B \u043E\u0433\u043B\u0443\u0448\u0430\u044E\u0442
+    \u0432\u0440\u0430\u0433\u043E\u0432 \u043D\u0430 0.35 \u0441"
+  requiredClass: {fileID: 11400000, guid: 47ef43fb3bba0ca40a78135830d93ebb, type: 2}
+  maxStacks: 2
+  color: {r: 1, g: 0.45, b: 0.35, a: 1}
+  effect: 0
+  value: 0
+  useStat: 1
+  stat: 7
+  statValue: 0.35
+  useStat2: 0
+  stat2: 0
+  stat2Value: 0

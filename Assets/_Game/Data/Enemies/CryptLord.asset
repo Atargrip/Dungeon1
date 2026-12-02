@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae4cc331396a09b49979879f6fce69b2, type: 3}
+  m_Name: CryptLord
+  m_EditorClassIdentifier: 
+  displayName: "\u041F\u043E\u0432\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0441\u043A\u043B\u0435\u043F\u0430"
+  prefab: {fileID: 3367085723429702992, guid: bff23b7fb7d5fb04c9a26d52fa6d7f1c, type: 3}
+  maxHealth: 1200
+  moveSpeed: 2.8
+  aggroRange: 25
+  damage: 30
+  attackRange: 3.8
+  attackArc: 360
+  attackCooldown: 2.6
+  telegraphTime: 0.9
+  ranged: 0
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 12
+  preferredDistance: 8
+  goldMin: 60
+  goldMax: 100
+  lootTable: {fileID: 11400000, guid: 15c35764e48b30744a5fd0b90b5a0877, type: 2}
+  xp: -1
+  equipmentDropChance: 0.06
+  spawnCost: 1
+  isBoss: 1
+  minions:
+  - {fileID: 11400000, guid: 207ae593ff4ed334987c9528117d325c, type: 2}
+  - {fileID: 11400000, guid: 1c88601b3a022e34f989e54fc8898b7e, type: 2}
+  minionsPerWave: 4

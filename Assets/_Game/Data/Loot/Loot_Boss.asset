@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 051dbf72e0c2c244faff63ab5aff273f, type: 3}
+  m_Name: Loot_Boss
+  m_EditorClassIdentifier: 
+  dropChance: 1
+  entries:
+  - item: {fileID: 11400000, guid: 325ddc6b8457fee4f8d1895e1ac261a7, type: 2}
+    weight: 1
+  - item: {fileID: 11400000, guid: 701256b926bb7ab49884b14880201073, type: 2}
+    weight: 1
+  - item: {fileID: 11400000, guid: c689e0613b0320f4991331a045dedf84, type: 2}
+    weight: 1

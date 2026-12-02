@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae4cc331396a09b49979879f6fce69b2, type: 3}
+  m_Name: SkeletonArcher
+  m_EditorClassIdentifier: 
+  displayName: "\u0421\u043A\u0435\u043B\u0435\u0442-\u043B\u0443\u0447\u043D\u0438\u043A"
+  prefab: {fileID: 5836432831709849150, guid: f11ca53ba4b6be44e89d7f3195241ffb, type: 3}
+  maxHealth: 30
+  moveSpeed: 3.4
+  aggroRange: 13
+  damage: 8
+  attackRange: 1.8
+  attackArc: 110
+  attackCooldown: 2
+  telegraphTime: 0.5
+  ranged: 1
+  projectilePrefab: {fileID: 6694366590235694460, guid: f40bbd8c61591f34bb1c4ddbc190ea81, type: 3}
+  projectileSpeed: 13
+  preferredDistance: 8
+  goldMin: 2
+  goldMax: 5
+  lootTable: {fileID: 11400000, guid: 6d56e4753442d604385a90ce6d9b0ac5, type: 2}
+  xp: -1
+  equipmentDropChance: 0.06
+  spawnCost: 2
+  isBoss: 0
+  minions: []
+  minionsPerWave: 4

@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4cf3535b7cf8bd41b4e9a84630975dd, type: 3}
+  m_Name: Warrior
+  m_EditorClassIdentifier: 
+  displayName: "\u0412\u043E\u0438\u043D"
+  description: "\u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u0431\u043E\u0439, \u043C\u043D\u043E\u0433\u043E
+    \u0437\u0434\u043E\u0440\u043E\u0432\u044C\u044F. \u0428\u0438\u0440\u043E\u043A\u0438\u0439
+    \u0443\u0434\u0430\u0440 \u043C\u0435\u0447\u043E\u043C."
+  color: {r: 0.85, g: 0.3, b: 0.25, a: 1}
+  modelPrefab: {fileID: 0}
+  weaponFamily: 0
+  startingWeapon: {fileID: 11400000, guid: 5116bde61f08f3849ae2d87501ab994b, type: 2}
+  maxHealth: 160
+  moveSpeed: 6
+  attackStyle: 0
+  attackDamage: 24
+  attackCooldown: 0.45
+  attackRange: 2.4
+  attackArc: 140
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 18
+  explosionRadius: 0
+  abilityStyle: 0
+  abilityName: "\u0420\u044B\u0432\u043E\u043A-\u0441\u043E\u0442\u0440\u044F\u0441\u0435\u043D\u0438\u0435
+    (\u043E\u0433\u043B\u0443\u0448\u0430\u0435\u0442)"
+  abilityCooldown: 5
+  abilityDamageMultiplier: 2
+  abilityRadius: 3.5
+  abilityColor: {r: 3, g: 1.2, b: 0.4, a: 1}

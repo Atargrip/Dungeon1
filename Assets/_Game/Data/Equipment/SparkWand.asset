@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61b00712401e47a43ae32138a639841e, type: 3}
+  m_Name: SparkWand
+  m_EditorClassIdentifier: 
+  displayName: "\u0416\u0435\u0437\u043B \u0438\u0441\u043A\u0440"
+  shortName: "\u0416\u0435\u0437\u043B"
+  slot: 0
+  visualPrefab: {fileID: 5074965735002717866, guid: d7589bc77dd997c44be9d5e931ac432d, type: 3}
+  basePrice: 45
+  family: 2
+  attackStyle: 1
+  damage: 11
+  cooldown: 0.22
+  range: 0
+  arc: 10
+  projectilePrefab: {fileID: 4979640763963354906, guid: 1f6cb230cefcb1b46a80d774b74c57a5, type: 3}
+  projectileSpeed: 24
+  explosionRadius: 0
+  pierce: 0
+  stun: 0
+  critBonus: 0
+  element: 2
+  burnDps: 0
+  slow: 0
+  armor: 0
+  bonusHealth: 0
+  moveSpeedMultiplier: 1

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a87e235c51102754fa8ecb0a9a66a52b, type: 3}
+  m_Name: Level1_Crypt
+  m_EditorClassIdentifier: 
+  displayName: "\u042F\u043C\u0430 \u043E\u0442\u0431\u0440\u043E\u0441\u043E\u0432"
+  roomCount: 6
+  roomSizeMin: {x: 6, y: 6}
+  roomSizeMax: {x: 10, y: 10}
+  shopChance: 0.5
+  chestChance: 0.5
+  pillarChance: 0.5
+  enemyPool:
+  - {fileID: 11400000, guid: 207ae593ff4ed334987c9528117d325c, type: 2}
+  - {fileID: 11400000, guid: 207ae593ff4ed334987c9528117d325c, type: 2}
+  - {fileID: 11400000, guid: 1c88601b3a022e34f989e54fc8898b7e, type: 2}
+  enemyBudgetPerRoom: 3
+  boss: {fileID: 0}
+  enemyHealthMultiplier: 1
+  enemyDamageMultiplier: 1
+  requireClearToExit: 0
+  eliteChance: -1
+  relicPool:
+  - {fileID: 11400000, guid: ecc23341c4b2e2f4caa124cf17c85ccb, type: 2}
+  ambientColor: {r: 0.22, g: 0.22, b: 0.3, a: 1}
+  fogColor: {r: 0.03, g: 0.03, b: 0.05, a: 1}
+  fogStart: 38
+  fogEnd: 85
+  moonColor: {r: 0.55, g: 0.65, b: 0.95, a: 1}
+  moonIntensity: 0.55
+  torchColor: {r: 1, g: 0.55, b: 0.25, a: 1}
+  torchIntensity: 6
+  torchChance: 0.14

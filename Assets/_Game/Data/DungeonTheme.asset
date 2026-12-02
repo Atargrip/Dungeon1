@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c1be806792e52d458d002403bc12720, type: 3}
+  m_Name: DungeonTheme
+  m_EditorClassIdentifier: 
+  tileSize: 2
+  floorTiles:
+  - {fileID: 5745047022363303389, guid: 92a91c86295a867469c34e927e502502, type: 3}
+  - {fileID: 5745047022363303389, guid: 92a91c86295a867469c34e927e502502, type: 3}
+  - {fileID: 7271509843108584960, guid: eca1d8da34abc3c4fbe9da8ed56c2425, type: 3}
+  wallTile: {fileID: 2209058497712887235, guid: d5acc468d7de1a34182738c750c869a3, type: 3}
+  pillar: {fileID: 7326893041299946685, guid: d0601b829f1915c4e8aefd274c4738bf, type: 3}
+  torch: {fileID: 3184925917802505977, guid: 25dc4837fbf887544ac925bc88b6779f, type: 3}
+  playerPrefab: {fileID: 1279405452925220494, guid: a6567e4e5018eab41908b7f1e308ee3e, type: 3}
+  portal: {fileID: 2457063394568211530, guid: b65cdf00c7980014f845c9977010df01, type: 3}
+  shopKeeper: {fileID: 4430367261072378495, guid: aff71c1e2c6e3ba479ef32854c470ed3, type: 3}
+  shopPedestal: {fileID: 6045766623894167953, guid: 0a3055fcdb8089744b239c5d3ccb99d1, type: 3}
+  chest: {fileID: 4149853521679363876, guid: 11d7e8e0d0e98594ba90041a91bbc14c, type: 3}
+  goldPickup: {fileID: 1104313384928066702, guid: 0354f5b4ce6596f4cb2f69e89a2feeaf, type: 3}
+  itemPickup: {fileID: 449048104737321289, guid: 9969179c32356c94da36f52b1c9f3a50, type: 3}
+  shopPool:
+  - {fileID: 11400000, guid: c401a8cfa9f4c3644944438ba2025d9a, type: 2}
+  - {fileID: 11400000, guid: 34e075c99c54b0b42995f8326a0c1397, type: 2}
+  - {fileID: 11400000, guid: 5777408b39f77bb499dd9eab070a1497, type: 2}
+  - {fileID: 11400000, guid: 6e43a44f6a338e64086a99232d8244c1, type: 2}
+  - {fileID: 11400000, guid: 325ddc6b8457fee4f8d1895e1ac261a7, type: 2}
+  - {fileID: 11400000, guid: 701256b926bb7ab49884b14880201073, type: 2}
+  - {fileID: 11400000, guid: c689e0613b0320f4991331a045dedf84, type: 2}
+  chestLoot: {fileID: 11400000, guid: e4b3828143ae017499113f57c1f4cf35, type: 2}
+  lootSettings: {fileID: 11400000, guid: b1a9df34056435f4a99700d12b14c4cb, type: 2}
+  weapons:
+  - {fileID: 11400000, guid: 5116bde61f08f3849ae2d87501ab994b, type: 2}
+  - {fileID: 11400000, guid: 7291d6f0b5cf9e545b64328d01d27a2e, type: 2}
+  - {fileID: 11400000, guid: 84e58ee0c1c163e4294c398b578f547d, type: 2}
+  - {fileID: 11400000, guid: e925e9eb60dd49a4ebe022e7a9277557, type: 2}
+  - {fileID: 11400000, guid: 87e82e4b741e6444ebc6470a5765476d, type: 2}
+  - {fileID: 11400000, guid: 136fca66b1749974fb82709e3b4c368a, type: 2}
+  - {fileID: 11400000, guid: 72d95db45e4036b48bdc0b507236b70c, type: 2}
+  - {fileID: 11400000, guid: 311e3d51b142f524a8f571e6136d7cbd, type: 2}
+  - {fileID: 11400000, guid: 54e0d3de9809fb24b9dc95fa66bb372a, type: 2}
+  armors:
+  - {fileID: 11400000, guid: 0b9a734965e115044b4bc868e56f9fa4, type: 2}
+  - {fileID: 11400000, guid: 7dffd136214cf17419cb4a29dc574cfc, type: 2}
+  - {fileID: 11400000, guid: 1e8d0fbb7fd31414597b3e6e8a998bee, type: 2}
+  perks:
+  - {fileID: 11400000, guid: 196056def8a604c4bbd528c1da28804e, type: 2}
+  - {fileID: 11400000, guid: 78ad853c3ee45a54ab97b0c5761ea2f7, type: 2}
+  - {fileID: 11400000, guid: 37990feeb5032f44289a292d20892213, type: 2}
+  - {fileID: 11400000, guid: 59c93970b9d828a48bec573949191165, type: 2}
+  - {fileID: 11400000, guid: 417617e60b029e74185acead582fc08e, type: 2}
+  - {fileID: 11400000, guid: 7014a280f4ef9624c9edc2c277dabd42, type: 2}
+  - {fileID: 11400000, guid: 5aa64e41e45365b4390738edea7837d7, type: 2}
+  - {fileID: 11400000, guid: b8d289e30c8202b4f8f3864516f6089f, type: 2}
+  - {fileID: 11400000, guid: 5ba070e37636f1941adb765a6d7cfd1a, type: 2}
+  - {fileID: 11400000, guid: 572744528c8eb344f8291386195cd230, type: 2}
+  - {fileID: 11400000, guid: b338f6a806aac6b4e873e6fa18daad2c, type: 2}
+  - {fileID: 11400000, guid: 2d0c628f02fde8b4b86c2af1ccaef13a, type: 2}
+  - {fileID: 11400000, guid: 4915adf055c2d894e8146f7fe8949a0d, type: 2}
+  - {fileID: 11400000, guid: 2509541650afa7b459c4104e87e8cc4e, type: 2}
+  - {fileID: 11400000, guid: 78d9649ca05382a48bb7019247458567, type: 2}
+  - {fileID: 11400000, guid: 28ddfc81d8bba2241932f4f275f1f499, type: 2}
+  - {fileID: 11400000, guid: 8925d8162c9c2234e862153ce89e99d5, type: 2}
+  - {fileID: 11400000, guid: 629a76ebe192757449f97ea5828fb698, type: 2}
+  - {fileID: 11400000, guid: 3d360ae2339ecd445aa309359374131c, type: 2}
+  equipmentPickup: {fileID: 1543767581759910403, guid: 03142e2959bc66244b525d1bddc32f48, type: 3}
+  shockwaveProjectile: {fileID: 7151138922403038922, guid: cd491488d1c091c43aebc008a292c942, type: 3}
+  vfxMaterial: {fileID: 2100000, guid: 47b69f72df788b84a9b349227402aed2, type: 2}
+  particleMaterial: {fileID: 2100000, guid: d6ccfecea2da1644dafcbed91a53d963, type: 2}

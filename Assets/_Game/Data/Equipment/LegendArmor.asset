@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61b00712401e47a43ae32138a639841e, type: 3}
+  m_Name: LegendArmor
+  m_EditorClassIdentifier: 
+  displayName: "\u0414\u043E\u0441\u043F\u0435\u0445 \u041B\u0435\u0433\u0435\u043D\u0434\u044B"
+  shortName: "\u041B\u0435\u0433\u0435\u043D\u0434\u0430"
+  slot: 1
+  visualPrefab: {fileID: 5682966989046144608, guid: aedbe458f7846444e95e06eafbeadd7f, type: 3}
+  basePrice: 300
+  family: 0
+  attackStyle: 0
+  damage: 20
+  cooldown: 0.5
+  range: 2.2
+  arc: 120
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 18
+  explosionRadius: 0
+  pierce: 0
+  stun: 0
+  critBonus: 0
+  element: 0
+  burnDps: 0
+  slow: 0
+  armor: 0.3
+  bonusHealth: 60
+  moveSpeedMultiplier: 1.05

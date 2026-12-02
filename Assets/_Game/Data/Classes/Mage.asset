@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4cf3535b7cf8bd41b4e9a84630975dd, type: 3}
+  m_Name: Mage
+  m_EditorClassIdentifier: 
+  displayName: "\u041C\u0430\u0433"
+  description: "\u041E\u0433\u043D\u0435\u043D\u043D\u044B\u0435 \u0448\u0430\u0440\u044B
+    \u0441\u043E \u0432\u0437\u0440\u044B\u0432\u043E\u043C \u043F\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0438.
+    \u0425\u0440\u0443\u043F\u043A\u0438\u0439."
+  color: {r: 0.35, g: 0.4, b: 0.95, a: 1}
+  modelPrefab: {fileID: 0}
+  weaponFamily: 2
+  startingWeapon: {fileID: 11400000, guid: 72d95db45e4036b48bdc0b507236b70c, type: 2}
+  maxHealth: 85
+  moveSpeed: 6
+  attackStyle: 2
+  attackDamage: 22
+  attackCooldown: 0.7
+  attackRange: 2.2
+  attackArc: 120
+  projectilePrefab: {fileID: 6503330231303127552, guid: c62642ef4de5fa94cbb5af9031151082, type: 3}
+  projectileSpeed: 15
+  explosionRadius: 2.5
+  abilityStyle: 2
+  abilityName: "\u041E\u0433\u043D\u0435\u043D\u043D\u043E\u0435 \u043A\u043E\u043B\u044C\u0446\u043E"
+  abilityCooldown: 6
+  abilityDamageMultiplier: 2.5
+  abilityRadius: 5.5
+  abilityColor: {r: 4, g: 1.2, b: 0.3, a: 1}

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 584e6a4ab83f5af439976e1966db742c, type: 3}
+  m_Name: ExtraArrow
+  m_EditorClassIdentifier: 
+  displayName: "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u0430\u044F
+    \u0441\u0442\u0440\u0435\u043B\u0430"
+  shortName: "+\u0421\u0422\u0420\u0415\u041B\u0410"
+  description: "+1 \u0441\u0442\u0440\u0435\u043B\u0430 \u0432 \u0437\u0430\u043B\u043F\u0435
+    (\u0432\u0435\u0435\u0440\u043E\u043C)"
+  requiredClass: {fileID: 11400000, guid: 8995e75e4f4cc384489b2d5f15682958, type: 2}
+  maxStacks: 3
+  color: {r: 0.45, g: 1, b: 0.5, a: 1}
+  effect: 0
+  value: 0
+  useStat: 1
+  stat: 8
+  statValue: 1
+  useStat2: 0
+  stat2: 0
+  stat2Value: 0

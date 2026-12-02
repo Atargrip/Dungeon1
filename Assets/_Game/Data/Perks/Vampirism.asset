@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 584e6a4ab83f5af439976e1966db742c, type: 3}
+  m_Name: Vampirism
+  m_EditorClassIdentifier: 
+  displayName: "\u0412\u0430\u043C\u043F\u0438\u0440\u0438\u0437\u043C"
+  shortName: "\u0412\u0410\u041C\u041F"
+  description: "5% \u043D\u0430\u043D\u0435\u0441\u0451\u043D\u043D\u043E\u0433\u043E
+    \u0443\u0440\u043E\u043D\u0430 \u043B\u0435\u0447\u0438\u0442 \u0432\u0430\u0441"
+  requiredClass: {fileID: 0}
+  maxStacks: 3
+  color: {r: 1, g: 0.85, b: 0.45, a: 1}
+  effect: 0
+  value: 0
+  useStat: 1
+  stat: 4
+  statValue: 0.05
+  useStat2: 0
+  stat2: 0
+  stat2Value: 0

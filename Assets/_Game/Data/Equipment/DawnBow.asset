@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 61b00712401e47a43ae32138a639841e, type: 3}
+  m_Name: DawnBow
+  m_EditorClassIdentifier: 
+  displayName: "\u041B\u0443\u043A \u0417\u0430\u0440\u0438"
+  shortName: "\u0417\u0430\u0440\u044F"
+  slot: 0
+  visualPrefab: {fileID: 3420962581104333857, guid: 1f16cad6346963f4d8174be34aa94e3b, type: 3}
+  basePrice: 150
+  family: 1
+  attackStyle: 1
+  damage: 24
+  cooldown: 0.3
+  range: 0
+  arc: 10
+  projectilePrefab: {fileID: 2296029092137223370, guid: c6f2384003a96b64ba1206c6096ebd1b, type: 3}
+  projectileSpeed: 30
+  explosionRadius: 0
+  pierce: 1
+  stun: 0
+  critBonus: 0.1
+  element: 0
+  burnDps: 0
+  slow: 0
+  armor: 0
+  bonusHealth: 0
+  moveSpeedMultiplier: 1

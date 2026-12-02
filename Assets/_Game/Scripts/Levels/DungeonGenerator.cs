@@ -1,0 +1,304 @@
+using System.Collections.Generic;
+using Unity.AI.Navigation;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace DungeonJam
+{
+    public enum RoomType { Start, Normal, Chest, Shop, Exit }
+
+    // Процедурная генерация: комнаты на сетке слотов (случайное блуждание = дерево + петли),
+    // L-образные коридоры, стены вокруг пола, факелы, колонны. NavMesh запекается в рантайме.
+    public class DungeonGenerator : MonoBehaviour
+    {
+        public class Room
+        {
+            public Vector2Int slot;
+            public RectInt rect;
+            public RoomType type = RoomType.Normal;
+            public int depth;
+            public readonly List<Room> links = new List<Room>();
+            public Vector2Int CenterCell => new Vector2Int(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            public Vector3 Center;
+        }
+
+        public DungeonTheme theme;
+        [Tooltip("Размер слота под одну комнату, в клетках")] public int slotSize = 14;
+        public int corridorWidth = 3;
+        [Range(0f, 1f)] public float extraLoopChance = 0.25f;
+        [Tooltip("Объединять геометрию для производительности (для своих моделей включите Read/Write в импорте)")]
+        public bool staticBatching = true;
+
+        public Transform Root { get; private set; }
+        public readonly List<Room> Rooms = new List<Room>();
+        public Room StartRoom { get; private set; }
+        public Room ExitRoom { get; private set; }
+
+        private readonly List<(Room a, Room b)> edges = new List<(Room, Room)>();
+        private bool[,] floor;
+        private int width, height;
+        private NavMeshSurface surface;
+
+        private float Tile => theme != null ? theme.tileSize : 2f;
+
+        public void Generate(LevelDefinition level, int seed)
+        {
+            Clear();
+            var rng = new System.Random(seed);
+            Root = new GameObject("Dungeon_" + level.displayName).transform;
+            Root.SetParent(transform, false);
+
+            PlaceRooms(level, rng);
+            CarveFloor(rng);
+            AssignRoomTypes(level, rng);
+            BuildGeometry(level, rng);
+            if (staticBatching) StaticBatchingUtility.Combine(Root.gameObject);
+            BuildNavMesh();
+        }
+
+        public void Clear()
+        {
+            if (surface != null) surface.RemoveData();
+            surface = null;
+            if (Root != null)
+            {
+                Root.gameObject.SetActive(false);
+                Destroy(Root.gameObject);
+            }
+            Root = null;
+            Rooms.Clear();
+            edges.Clear();
+            StartRoom = ExitRoom = null;
+        }
+
+        public Vector3 CellToWorld(int x, int y) => new Vector3(x * Tile, 0f, y * Tile);
+
+        public Vector3 RandomPointInRoom(Room room, System.Random rng, int margin = 1)
+        {
+            int x0 = room.rect.xMin + margin, x1 = Mathf.Max(x0 + 1, room.rect.xMax - margin);
+            int y0 = room.rect.yMin + margin, y1 = Mathf.Max(y0 + 1, room.rect.yMax - margin);
+            return CellToWorld(rng.Next(x0, x1), rng.Next(y0, y1));
+        }
+
+        // ---------- 1. Комнаты ----------
+        private void PlaceRooms(LevelDefinition level, System.Random rng)
+        {
+            var bySlot = new Dictionary<Vector2Int, Room>();
+            var first = new Room { slot = Vector2Int.zero };
+            Rooms.Add(first);
+            bySlot[first.slot] = first;
+
+            Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+            int target = Mathf.Max(2, level.roomCount);
+            int guard = 0;
+            while (Rooms.Count < target && guard++ < 5000)
+            {
+                var from = Rooms[rng.Next(Rooms.Count)];
+                var slot = from.slot + dirs[rng.Next(4)];
+                if (bySlot.ContainsKey(slot)) continue;
+                var r = new Room { slot = slot };
+                Rooms.Add(r);
+                bySlot[slot] = r;
+                Link(from, r);
+            }
+
+            // Дополнительные проходы — петли, чтобы уровень не был чистым деревом.
+            foreach (var r in Rooms)
+            {
+                foreach (var d in new[] { Vector2Int.right, Vector2Int.up })
+                {
+                    if (bySlot.TryGetValue(r.slot + d, out var n) && !r.links.Contains(n) && rng.NextDouble() < extraLoopChance)
+                        Link(r, n);
+                }
+            }
+
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            foreach (var r in Rooms)
+            {
+                minX = Mathf.Min(minX, r.slot.x); maxX = Mathf.Max(maxX, r.slot.x);
+                minY = Mathf.Min(minY, r.slot.y); maxY = Mathf.Max(maxY, r.slot.y);
+            }
+            width = (maxX - minX + 1) * slotSize + 2;
+            height = (maxY - minY + 1) * slotSize + 2;
+
+            foreach (var r in Rooms)
+            {
+                int w = Mathf.Clamp(rng.Next(level.roomSizeMin.x, level.roomSizeMax.x + 1), 4, slotSize - 2);
+                int h = Mathf.Clamp(rng.Next(level.roomSizeMin.y, level.roomSizeMax.y + 1), 4, slotSize - 2);
+                int ox = 1 + (r.slot.x - minX) * slotSize;
+                int oy = 1 + (r.slot.y - minY) * slotSize;
+                r.rect = new RectInt(ox + rng.Next(1, slotSize - w), oy + rng.Next(1, slotSize - h), w, h);
+            }
+        }
+
+        private void Link(Room a, Room b)
+        {
+            a.links.Add(b);
+            b.links.Add(a);
+            edges.Add((a, b));
+        }
+
+        // ---------- 2. Пол ----------
+        private void CarveFloor(System.Random rng)
+        {
+            floor = new bool[width, height];
+            foreach (var r in Rooms)
+                for (int x = r.rect.xMin; x < r.rect.xMax; x++)
+                    for (int y = r.rect.yMin; y < r.rect.yMax; y++)
+                        SetFloor(x, y);
+
+            foreach (var (a, b) in edges)
+            {
+                Vector2Int ca = a.CenterCell, cb = b.CenterCell;
+                Vector2Int corner = rng.Next(2) == 0 ? new Vector2Int(cb.x, ca.y) : new Vector2Int(ca.x, cb.y);
+                CarveLine(ca, corner);
+                CarveLine(corner, cb);
+            }
+        }
+
+        private void CarveLine(Vector2Int a, Vector2Int b)
+        {
+            int half = corridorWidth / 2;
+            for (int x = Mathf.Min(a.x, b.x) - half; x <= Mathf.Max(a.x, b.x) + half; x++)
+                for (int y = Mathf.Min(a.y, b.y) - half; y <= Mathf.Max(a.y, b.y) + half; y++)
+                    SetFloor(x, y);
+        }
+
+        private void SetFloor(int x, int y)
+        {
+            if (x >= 1 && y >= 1 && x < width - 1 && y < height - 1) floor[x, y] = true;
+        }
+
+        private bool IsFloor(int x, int y) => x >= 0 && y >= 0 && x < width && y < height && floor[x, y];
+
+        // ---------- 3. Типы комнат ----------
+        private void AssignRoomTypes(LevelDefinition level, System.Random rng)
+        {
+            StartRoom = Rooms[0];
+            StartRoom.type = RoomType.Start;
+
+            // BFS — самая дальняя комната становится выходом.
+            foreach (var r in Rooms) r.depth = -1;
+            var queue = new Queue<Room>();
+            StartRoom.depth = 0;
+            queue.Enqueue(StartRoom);
+            ExitRoom = StartRoom;
+            while (queue.Count > 0)
+            {
+                var r = queue.Dequeue();
+                if (r.depth > ExitRoom.depth) ExitRoom = r;
+                foreach (var n in r.links)
+                {
+                    if (n.depth >= 0) continue;
+                    n.depth = r.depth + 1;
+                    queue.Enqueue(n);
+                }
+            }
+            ExitRoom.type = RoomType.Exit;
+
+            var candidates = new List<Room>();
+            foreach (var r in Rooms) if (r.type == RoomType.Normal) candidates.Add(r);
+            Shuffle(candidates, rng);
+            if (candidates.Count > 0 && rng.NextDouble() < level.shopChance)
+            {
+                candidates[0].type = RoomType.Shop;
+                candidates.RemoveAt(0);
+            }
+            if (candidates.Count > 0 && rng.NextDouble() < level.chestChance)
+                candidates[0].type = RoomType.Chest;
+
+            foreach (var r in Rooms) r.Center = CellToWorld(r.CenterCell.x, r.CenterCell.y);
+        }
+
+        // ---------- 4. Геометрия ----------
+        private void BuildGeometry(LevelDefinition level, System.Random rng)
+        {
+            var floorParent = Child("Floor");
+            var wallParent = Child("Walls");
+            var propParent = Child("Props");
+            var torchPositions = new List<Vector3>();
+
+            for (int x = 0; x < width; x++)
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    Vector3 pos = CellToWorld(x, y);
+                    if (floor[x, y])
+                    {
+                        if (theme.floorTiles != null && theme.floorTiles.Length > 0)
+                            Instantiate(theme.floorTiles[rng.Next(theme.floorTiles.Length)], pos, Quaternion.identity, floorParent);
+                        continue;
+                    }
+                    if (!HasFloorNeighbour(x, y)) continue;
+                    if (theme.wallTile != null) Instantiate(theme.wallTile, pos, Quaternion.identity, wallParent);
+                    TryPlaceTorch(level, rng, x, y, propParent, torchPositions);
+                }
+            }
+
+            // Колонны в больших обычных комнатах.
+            if (theme.pillar != null)
+            {
+                foreach (var r in Rooms)
+                {
+                    if (r.type != RoomType.Normal || r.rect.width < 8 || r.rect.height < 8 || rng.NextDouble() > level.pillarChance) continue;
+                    int ix = r.rect.xMin + 2, ax = r.rect.xMax - 3, iy = r.rect.yMin + 2, ay = r.rect.yMax - 3;
+                    foreach (var c in new[] { new Vector2Int(ix, iy), new Vector2Int(ax, iy), new Vector2Int(ix, ay), new Vector2Int(ax, ay) })
+                        Instantiate(theme.pillar, CellToWorld(c.x, c.y), Quaternion.identity, propParent);
+                }
+            }
+        }
+
+        private void TryPlaceTorch(LevelDefinition level, System.Random rng, int x, int y, Transform parent, List<Vector3> placed)
+        {
+            if (theme.torch == null || rng.NextDouble() > level.torchChance) return;
+            Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+            foreach (var d in dirs)
+            {
+                if (!IsFloor(x + d.x, y + d.y)) continue;
+                Vector3 dir = new Vector3(d.x, 0f, d.y);
+                Vector3 pos = CellToWorld(x, y) + dir * (Tile * 0.5f);
+                foreach (var p in placed) if ((p - pos).sqrMagnitude < 36f) return;
+                placed.Add(pos);
+                var torch = Instantiate(theme.torch, pos, Quaternion.LookRotation(dir), parent);
+                foreach (var l in torch.GetComponentsInChildren<Light>())
+                {
+                    l.color = level.torchColor;
+                    l.intensity = level.torchIntensity;
+                }
+                return;
+            }
+        }
+
+        private bool HasFloorNeighbour(int x, int y)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if ((dx != 0 || dy != 0) && IsFloor(x + dx, y + dy)) return true;
+            return false;
+        }
+
+        private Transform Child(string childName)
+        {
+            var t = new GameObject(childName).transform;
+            t.SetParent(Root, false);
+            return t;
+        }
+
+        private void BuildNavMesh()
+        {
+            surface = Root.gameObject.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.BuildNavMesh();
+        }
+
+        private static void Shuffle<T>(IList<T> list, System.Random rng)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
+        }
+    }
+}

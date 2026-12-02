@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae4cc331396a09b49979879f6fce69b2, type: 3}
+  m_Name: Golem
+  m_EditorClassIdentifier: 
+  displayName: "\u0413\u043E\u043B\u0435\u043C"
+  prefab: {fileID: 7034166855169286378, guid: 5e65a390c5b0e6f46b84fd94f2d776f2, type: 3}
+  maxHealth: 160
+  moveSpeed: 2.4
+  aggroRange: 10
+  damage: 22
+  attackRange: 2.4
+  attackArc: 140
+  attackCooldown: 2.2
+  telegraphTime: 0.7
+  ranged: 0
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 12
+  preferredDistance: 8
+  goldMin: 5
+  goldMax: 10
+  lootTable: {fileID: 11400000, guid: 6d56e4753442d604385a90ce6d9b0ac5, type: 2}
+  xp: -1
+  equipmentDropChance: 0.06
+  spawnCost: 4
+  isBoss: 0
+  minions: []
+  minionsPerWave: 4
