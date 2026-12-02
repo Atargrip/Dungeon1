@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\u0417\u0430\u0442\u043E\u043F\u043B\u0435\u043D\u043D\u044B\u0435
     \u043F\u0435\u0449\u0435\u0440\u044B"
-  roomCount: 8
+  roomCount: 18
+  layoutGrid: {x: 6, y: 4}
   roomSizeMin: {x: 6, y: 6}
   roomSizeMax: {x: 11, y: 11}
   shopChance: 0.5
@@ -30,6 +31,11 @@ MonoBehaviour:
   enemyDamageMultiplier: 1.2
   requireClearToExit: 0
   eliteChance: -1
+  budgetScaleRange: {x: 0.7, y: 1.5}
+  progressHealthBonus: 0.25
+  progressDamageBonus: 0.2
+  progressEliteBonus: 0.06
+  startMaxEnemyCost: 2
   relicPool:
   - {fileID: 11400000, guid: ffcd71d11919d95428cb364b1087dfe5, type: 2}
   - {fileID: 11400000, guid: edab9fb37c421f341b219ed647fbb143, type: 2}

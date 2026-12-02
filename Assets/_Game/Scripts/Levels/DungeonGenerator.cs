@@ -17,9 +17,13 @@ namespace DungeonJam
             public RectInt rect;
             public RoomType type = RoomType.Normal;
             public int depth;
+            /// <summary>Насколько комната далеко по пути к выходу: 0 — старт, 1 — выход. Используется для нарастания сложности.</summary>
+            public float progress;
             public readonly List<Room> links = new List<Room>();
             public Vector2Int CenterCell => new Vector2Int(rect.x + rect.width / 2, rect.y + rect.height / 2);
             public Vector3 Center;
+            /// <summary>Самый дальний от старта угол комнаты (для портала выхода).</summary>
+            public Vector3 FarCorner;
         }
 
         public DungeonTheme theme;
@@ -35,6 +39,7 @@ namespace DungeonJam
         public Room ExitRoom { get; private set; }
 
         private readonly List<(Room a, Room b)> edges = new List<(Room, Room)>();
+        private Room plannedExit;
         private bool[,] floor;
         private int width, height;
         private NavMeshSurface surface;
@@ -68,7 +73,7 @@ namespace DungeonJam
             Root = null;
             Rooms.Clear();
             edges.Clear();
-            StartRoom = ExitRoom = null;
+            StartRoom = ExitRoom = plannedExit = null;
         }
 
         public Vector3 CellToWorld(int x, int y) => new Vector3(x * Tile, 0f, y * Tile);
@@ -81,6 +86,8 @@ namespace DungeonJam
         }
 
         // ---------- 1. Комнаты ----------
+        private static readonly Vector2Int[] Dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
+
         private void PlaceRooms(LevelDefinition level, System.Random rng)
         {
             var bySlot = new Dictionary<Vector2Int, Room>();
@@ -88,14 +95,39 @@ namespace DungeonJam
             Rooms.Add(first);
             bySlot[first.slot] = first;
 
-            Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
-            int target = Mathf.Max(2, level.roomCount);
+            bool grid = level.layoutGrid.x > 0 && level.layoutGrid.y > 0;
+            int cols = grid ? Mathf.Max(2, level.layoutGrid.x) : int.MaxValue;
+            int rows = grid ? Mathf.Max(1, level.layoutGrid.y) : int.MaxValue;
+            bool InGrid(Vector2Int s) => !grid || (s.x >= 0 && s.y >= 0 && s.x < cols && s.y < rows);
+
+            if (grid)
+            {
+                // Главный путь: от угла (0,0) до самого дальнего угла сетки, без возвратов.
+                var exitSlot = new Vector2Int(cols - 1, rows - 1);
+                var cur = first;
+                while (cur.slot != exitSlot)
+                {
+                    int leftX = exitSlot.x - cur.slot.x, leftY = exitSlot.y - cur.slot.y;
+                    bool goRight = leftY == 0 || (leftX > 0 && rng.NextDouble() < (double)leftX / (leftX + leftY));
+                    var r = new Room { slot = cur.slot + (goRight ? Vector2Int.right : Vector2Int.up) };
+                    Rooms.Add(r);
+                    bySlot[r.slot] = r;
+                    Link(cur, r);
+                    cur = r;
+                }
+                plannedExit = cur;
+            }
+
+            // Ответвления (в режиме сетки — не от комнаты выхода, чтобы она оставалась тупиком в дальнем углу).
+            int target = Mathf.Max(Rooms.Count, Mathf.Max(2, level.roomCount));
+            if (grid) target = Mathf.Min(target, cols * rows);
             int guard = 0;
-            while (Rooms.Count < target && guard++ < 5000)
+            while (Rooms.Count < target && guard++ < 20000)
             {
                 var from = Rooms[rng.Next(Rooms.Count)];
-                var slot = from.slot + dirs[rng.Next(4)];
-                if (bySlot.ContainsKey(slot)) continue;
+                if (from == plannedExit) continue;
+                var slot = from.slot + Dirs[rng.Next(4)];
+                if (!InGrid(slot) || bySlot.ContainsKey(slot)) continue;
                 var r = new Room { slot = slot };
                 Rooms.Add(r);
                 bySlot[slot] = r;
@@ -105,9 +137,10 @@ namespace DungeonJam
             // Дополнительные проходы — петли, чтобы уровень не был чистым деревом.
             foreach (var r in Rooms)
             {
+                if (r == plannedExit) continue;
                 foreach (var d in new[] { Vector2Int.right, Vector2Int.up })
                 {
-                    if (bySlot.TryGetValue(r.slot + d, out var n) && !r.links.Contains(n) && rng.NextDouble() < extraLoopChance)
+                    if (bySlot.TryGetValue(r.slot + d, out var n) && n != plannedExit && !r.links.Contains(n) && rng.NextDouble() < extraLoopChance)
                         Link(r, n);
                 }
             }
@@ -123,11 +156,15 @@ namespace DungeonJam
 
             foreach (var r in Rooms)
             {
-                int w = Mathf.Clamp(rng.Next(level.roomSizeMin.x, level.roomSizeMax.x + 1), 4, slotSize - 2);
-                int h = Mathf.Clamp(rng.Next(level.roomSizeMin.y, level.roomSizeMax.y + 1), 4, slotSize - 2);
+                bool big = r == plannedExit; // комната выхода (часто с боссом) — максимального размера
+                int w = Mathf.Clamp(big ? level.roomSizeMax.x : rng.Next(level.roomSizeMin.x, level.roomSizeMax.x + 1), 4, slotSize - 2);
+                int h = Mathf.Clamp(big ? level.roomSizeMax.y : rng.Next(level.roomSizeMin.y, level.roomSizeMax.y + 1), 4, slotSize - 2);
                 int ox = 1 + (r.slot.x - minX) * slotSize;
                 int oy = 1 + (r.slot.y - minY) * slotSize;
-                r.rect = new RectInt(ox + rng.Next(1, slotSize - w), oy + rng.Next(1, slotSize - h), w, h);
+                int px = rng.Next(1, slotSize - w), py = rng.Next(1, slotSize - h);
+                if (plannedExit != null && r == first) { px = 1; py = 1; }                                  // старт прижат к ближнему углу
+                if (r == plannedExit) { px = slotSize - w - 1; py = slotSize - h - 1; }                    // выход — к дальнему
+                r.rect = new RectInt(ox + px, oy + py, w, h);
             }
         }
 
@@ -177,7 +214,7 @@ namespace DungeonJam
             StartRoom = Rooms[0];
             StartRoom.type = RoomType.Start;
 
-            // BFS — самая дальняя комната становится выходом.
+            // BFS: глубина каждой комнаты. Выход — запланированный дальний угол сетки или самая дальняя комната.
             foreach (var r in Rooms) r.depth = -1;
             var queue = new Queue<Room>();
             StartRoom.depth = 0;
@@ -194,20 +231,37 @@ namespace DungeonJam
                     queue.Enqueue(n);
                 }
             }
+            if (plannedExit != null) ExitRoom = plannedExit;
             ExitRoom.type = RoomType.Exit;
+            float exitDepth = Mathf.Max(1, ExitRoom.depth);
+            foreach (var r in Rooms) r.progress = r == ExitRoom ? 1f : Mathf.Clamp01(r.depth / exitDepth);
 
             var candidates = new List<Room>();
             foreach (var r in Rooms) if (r.type == RoomType.Normal) candidates.Add(r);
             Shuffle(candidates, rng);
             if (candidates.Count > 0 && rng.NextDouble() < level.shopChance)
             {
-                candidates[0].type = RoomType.Shop;
+                // Магазин — во второй половине пути, чтобы было на что потратить золото.
+                int idx = candidates.FindIndex(c => c.progress >= 0.4f && c.progress <= 0.85f);
+                if (idx < 0) idx = 0;
+                candidates[idx].type = RoomType.Shop;
+                candidates.RemoveAt(idx);
+            }
+            // На больших этажах сундуков больше: одна попытка на каждые ~8 комнат.
+            int chestRolls = 1 + Rooms.Count / 8;
+            for (int i = 0; i < chestRolls && candidates.Count > 0; i++)
+            {
+                if (rng.NextDouble() >= level.chestChance) continue;
+                candidates[0].type = RoomType.Chest;
                 candidates.RemoveAt(0);
             }
-            if (candidates.Count > 0 && rng.NextDouble() < level.chestChance)
-                candidates[0].type = RoomType.Chest;
 
-            foreach (var r in Rooms) r.Center = CellToWorld(r.CenterCell.x, r.CenterCell.y);
+            foreach (var r in Rooms)
+            {
+                r.Center = CellToWorld(r.CenterCell.x, r.CenterCell.y);
+                int m = Mathf.Min(3, Mathf.Max(1, Mathf.Min(r.rect.width, r.rect.height) / 2 - 1));
+                r.FarCorner = CellToWorld(r.rect.xMax - 1 - m, r.rect.yMax - 1 - m);
+            }
         }
 
         // ---------- 4. Геометрия ----------

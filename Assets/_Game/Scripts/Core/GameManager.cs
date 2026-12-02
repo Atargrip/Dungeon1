@@ -456,11 +456,14 @@ namespace DungeonJam
                     case RoomType.Exit:
                         if (theme.portal != null)
                         {
-                            ExitPortal = Instantiate(theme.portal, room.Center, Quaternion.identity, generator.Root).GetComponent<Portal>();
+                            // Портал — в самом дальнем углу комнаты выхода.
+                            Vector3 portalPos = room.FarCorner;
+                            if (NavMesh.SamplePosition(portalPos, out var portalHit, 3f, NavMesh.AllAreas)) portalPos = portalHit.position;
+                            ExitPortal = Instantiate(theme.portal, portalPos, Quaternion.identity, generator.Root).GetComponent<Portal>();
                         }
                         if (level.boss != null)
                         {
-                            SpawnEnemy(level.boss, room.Center + new Vector3(3f, 0f, 3f), level);
+                            SpawnEnemy(level.boss, Vector3.Lerp(room.Center, room.FarCorner, 0.35f), level);
                             if (ExitPortal != null) ExitPortal.SetOpen(false);
                         }
                         else
@@ -491,9 +494,12 @@ namespace DungeonJam
 
             var bearers = new List<EnemyAI>();
             Vector3 start = FallbackFocus;
+            // На большом этаже реликвия — где-то в середине пути, а не у самого входа.
+            float minDist = 14f;
+            if (generator.ExitRoom != null) minDist = Mathf.Max(minDist, Vector3.Distance(start, generator.ExitRoom.Center) * 0.3f);
             foreach (var e in EnemyAI.All)
                 if (e != null && !e.IsDead && e.definition != null && !e.definition.isBoss && !e.IsElite &&
-                    (e.transform.position - start).sqrMagnitude > 14f * 14f) bearers.Add(e);
+                    (e.transform.position - start).sqrMagnitude > minDist * minDist) bearers.Add(e);
             if (bearers.Count == 0)
                 foreach (var e in EnemyAI.All)
                     if (e != null && !e.IsDead && e.definition != null && !e.definition.isBoss) bearers.Add(e);
@@ -504,28 +510,44 @@ namespace DungeonJam
         private void SpawnEnemies(DungeonGenerator.Room room, LevelDefinition level, System.Random rng, float budgetScale)
         {
             if (level.enemyPool == null || level.enemyPool.Length == 0) return;
-            int budget = Mathf.Max(1, Mathf.RoundToInt((level.enemyBudgetPerRoom + rng.Next(0, 3)) * budgetScale));
+            // Нарастание сложности: чем дальше комната от старта, тем больше врагов и тем они «дороже».
+            float progress = room.progress;
+            float scale = budgetScale * Mathf.Lerp(level.budgetScaleRange.x, level.budgetScaleRange.y, progress);
+            int budget = Mathf.Max(1, Mathf.RoundToInt((level.enemyBudgetPerRoom + rng.Next(0, 3)) * scale));
+            int maxCost = level.startMaxEnemyCost + Mathf.FloorToInt(progress * 4f + 0.001f);
+            int cheapest = int.MaxValue;
+            foreach (var d in level.enemyPool) if (d != null && d.prefab != null) cheapest = Mathf.Min(cheapest, Mathf.Max(1, d.spawnCost));
+            maxCost = Mathf.Max(maxCost, cheapest);
             int guard = 0;
-            while (budget > 0 && guard++ < 60)
+            while (budget > 0 && guard++ < 80)
             {
                 var def = level.enemyPool[rng.Next(level.enemyPool.Length)];
                 if (def == null || def.prefab == null) continue;
                 int cost = Mathf.Max(1, def.spawnCost);
-                if (cost > budget) continue;
+                if (cost > maxCost) continue;
+                if (cost > budget) { if (budget < cheapest) break; continue; }
                 budget -= cost;
-                SpawnEnemy(def, generator.RandomPointInRoom(room, rng, 2), level);
+                SpawnEnemy(def, generator.RandomPointInRoom(room, rng, 2), level, true, progress);
             }
         }
 
-        public EnemyAI SpawnEnemy(EnemyDefinition def, Vector3 pos, LevelDefinition level, bool allowElite = true)
+        /// <param name="progress">0 — у старта этажа, 1 — у выхода: враг постепенно крепче (см. LevelDefinition «Нарастание сложности»).</param>
+        public EnemyAI SpawnEnemy(EnemyDefinition def, Vector3 pos, LevelDefinition level, bool allowElite = true, float progress = 0f)
         {
             if (def == null || def.prefab == null) return null;
             if (!NavMesh.SamplePosition(pos, out var hit, 4f, NavMesh.AllAreas)) return null;
             var e = Instantiate(def.prefab, hit.position, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-            e.Setup(def, level != null ? level.enemyHealthMultiplier : 1f, level != null ? level.enemyDamageMultiplier : 1f);
+            float hp = 1f, dmg = 1f;
+            if (level != null)
+            {
+                hp = level.enemyHealthMultiplier * (def.isBoss ? 1f : 1f + level.progressHealthBonus * progress);
+                dmg = level.enemyDamageMultiplier * (def.isBoss ? 1f : 1f + level.progressDamageBonus * progress);
+            }
+            e.Setup(def, hp, dmg);
             if (allowElite && !def.isBoss && level != null)
             {
-                float chance = level.eliteChance >= 0f ? level.eliteChance : 0.08f + 0.05f * LevelIndex;
+                float chance = level.eliteChance >= 0f ? level.eliteChance : 0.06f + 0.04f * LevelIndex;
+                if (chance > 0f) chance += level.progressEliteBonus * progress;
                 if (Random.value < chance) e.MakeElite(EliteInfo.All[Random.Range(0, EliteInfo.All.Length)]);
             }
             return e;

@@ -682,6 +682,13 @@ public static class DungeonTemplateBuilder
         l1.displayName = "Яма отбросов";
         l2.displayName = "Затопленные пещеры";
         l3.displayName = "Тронный зал";
+
+        // Большие этажи (~2.2× комнат: 6/8/8 → 13/18/18): сетка слотов, старт в углу, выход в самом дальнем углу.
+        // Сложность растёт к выходу и плавно переходит в следующий этаж:
+        // HP: 1.0 → 1.3 | 1.3 → 1.63 | 1.6 → 2.0;  урон: 1.0 → 1.2 | 1.2 → 1.44 | 1.4 → 1.61.
+        ConfigureFloor(l1, new Vector2Int(5, 4), 13, 3, 1.0f, 1.0f, 0.30f, 0.20f, 1, new Vector2(0.6f, 1.4f));
+        ConfigureFloor(l2, new Vector2Int(6, 4), 18, 4, 1.3f, 1.2f, 0.25f, 0.20f, 2, new Vector2(0.7f, 1.5f));
+        ConfigureFloor(l3, new Vector2Int(6, 4), 18, 5, 1.6f, 1.4f, 0.25f, 0.15f, 3, new Vector2(0.8f, 1.5f));
         Dirty(l1, l2, l3);
 
         var prologue = Asset<LevelDefinition>($"{DataDir}/Levels/Level0_Prologue.asset", out lNew);
@@ -989,6 +996,22 @@ public static class DungeonTemplateBuilder
     // =====================================================================
 
     /// <summary>Пресет атмосферы: читаемая база (ambient + луна с тенями), темнота — только вдали (туман за камерой).</summary>
+    // Размер этажа и кривая сложности (проставляются при каждом Build Template).
+    private static void ConfigureFloor(LevelDefinition l, Vector2Int grid, int rooms, int budget, float hp, float dmg,
+        float hpBonus, float dmgBonus, int startMaxCost, Vector2 budgetRange)
+    {
+        l.layoutGrid = grid;
+        l.roomCount = rooms;
+        l.enemyBudgetPerRoom = budget;
+        l.enemyHealthMultiplier = hp;
+        l.enemyDamageMultiplier = dmg;
+        l.progressHealthBonus = hpBonus;
+        l.progressDamageBonus = dmgBonus;
+        l.progressEliteBonus = 0.06f;
+        l.startMaxEnemyCost = startMaxCost;
+        l.budgetScaleRange = budgetRange;
+    }
+
     private static void LightingPreset(LevelDefinition l, int index)
     {
         l.fogStart = 38f;
