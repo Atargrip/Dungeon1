@@ -14,6 +14,8 @@ namespace DungeonJam
         public Color color = Color.white;
         [Tooltip("Необязательно: модель вместо капсулы-плейсхолдера")]
         public GameObject modelPrefab;
+        [Tooltip("Имя осколка в диалогах (например «Осколок силы»). Если класс никто не выбрал, его осколок идёт рядом призраком и говорит эти реплики")]
+        public string soulSpeaker;
 
         [Header("Снаряжение")]
         [Tooltip("Какое оружие может носить класс")]

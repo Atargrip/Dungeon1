@@ -18,6 +18,7 @@ MonoBehaviour:
     \u0434\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044E."
   color: {r: 0.3, g: 0.75, b: 0.35, a: 1}
   modelPrefab: {fileID: 6508911439000184717, guid: 10401e4a6d646c042ae176fd6830f3e7, type: 3}
+  soulSpeaker: "\u041E\u0441\u043A\u043E\u043B\u043E\u043A \u043C\u0435\u0442\u043A\u043E\u0441\u0442\u0438"
   weaponFamily: 1
   startingWeapon: {fileID: 11400000, guid: e925e9eb60dd49a4ebe022e7a9277557, type: 2}
   maxHealth: 100

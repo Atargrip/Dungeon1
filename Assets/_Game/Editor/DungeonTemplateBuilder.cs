@@ -829,6 +829,7 @@ public static class DungeonTemplateBuilder
         theme.shopPool = new[] { heal, speed, shield, bomb, dmgUp, hpUp, asUp };
         theme.chestLoot = chestLoot;
         theme.vfxMaterial = m.vfx;
+        theme.ghostMaterial = VoxelModels.P.ghost;
 
         // --- Снаряжение ---
         const WeaponFamily Melee = WeaponFamily.Melee, Bow = WeaponFamily.Bow, Staff = WeaponFamily.Staff;
@@ -877,6 +878,8 @@ public static class DungeonTemplateBuilder
         Dirty(l1, l2, l3, prologue);
 
         warrior.modelPrefab = p.warriorModel; archer.modelPrefab = p.archerModel; mage.modelPrefab = p.mageModel;
+        // Имена осколков в диалогах: невыбранный класс идёт рядом призраком и говорит свои реплики.
+        warrior.soulSpeaker = Might.name; archer.soulSpeaker = Aim.name; mage.soulSpeaker = Magic.name;
         legend.modelPrefab = p.legendModel;
         Dirty(legend);
         warrior.weaponFamily = Melee; warrior.startingWeapon = sword;

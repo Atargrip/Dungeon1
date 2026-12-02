@@ -30,6 +30,7 @@ namespace DungeonJam.EditorTools
             public Material runeTrim, runeTrimTeal, runeFloor, lionShield, bookCover;
             public Material glowTeal, glowOrange, glowGold, glowRed, glowPurple, glowWhite, glowCyan, glowGreen, crystal;
             public Material flameTeal, flameOrange, flameGold;
+            public Material ghost;
         }
 
         public static Pal P;
@@ -153,6 +154,10 @@ namespace DungeonJam.EditorTools
             p.flameTeal = Glow("V_FlameTeal", Hex("8ff3ff"), new Color(0.8f, 4.5f, 5f));
             p.flameOrange = Glow("V_FlameOrange", Hex("ffb347"), new Color(6f, 2.4f, 0.5f));
             p.flameGold = Glow("V_FlameGold", Hex("ffe08a"), new Color(5.5f, 3.6f, 1f));
+            // Призраки-компаньоны: прозрачный светящийся Lit (цвет и прозрачность задаёт SoulCompanion).
+            p.ghost = Mat("V_Ghost", null, 0.6f, 0f, new Color(0.8f, 0.8f, 0.8f), null, new Color(1f, 1f, 1f, 0.45f));
+            WallCutaway.MakeTransparent(p.ghost);
+            EditorUtility.SetDirty(p.ghost);
 
             P = p;
             AssetDatabase.SaveAssets();

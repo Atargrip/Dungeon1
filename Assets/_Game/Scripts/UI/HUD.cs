@@ -33,7 +33,7 @@ namespace DungeonJam
         private int pendingDelta;
 
         private GameObject lobbyPanel;
-        private Text lobbyStatus;
+        private Text lobbyStatus, lobbyCompanions;
         private readonly List<Image> lobbyCardBg = new List<Image>();
         private readonly List<Text> lobbyCardText = new List<Text>();
 
@@ -146,6 +146,8 @@ namespace DungeonJam
                 lobbyCardText.Add(t);
             }
 
+            lobbyCompanions = Txt("Companions", lp, "", 24, TextAnchor.MiddleCenter, new Color(0.8f, 0.9f, 1f));
+            Place(lobbyCompanions.rectTransform, new Vector2(0.5f, 0.265f), Vector2.zero, new Vector2(1600f, 40f));
             lobbyStatus = Txt("Status", lp, "", 34, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.4f));
             Place(lobbyStatus.rectTransform, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1400f, 50f));
 
@@ -493,6 +495,9 @@ namespace DungeonJam
                 }
             }
 
+            lobbyCompanions.text = "Невыбранные осколки идут рядом призраками.  Помощь в бою: " +
+                (gm.CompanionsHelp ? "<color=#7CFC7C><b>ВКЛ</b></color>" : "<color=#ff7a6a><b>ВЫКЛ</b></color>") +
+                "  <color=#9aa0aa>— Tab / Y</color>";
             lobbyStatus.text = gm.LobbyCountdown > 0f ? $"Начало через {Mathf.CeilToInt(gm.LobbyCountdown)}..."
                 : gm.Lobby.Count == 0 ? "Ожидание игроков..."
                 : "Все игроки должны подтвердить готовность";

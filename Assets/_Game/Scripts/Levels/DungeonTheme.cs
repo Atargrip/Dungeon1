@@ -38,5 +38,7 @@ namespace DungeonJam
         public Material vfxMaterial;
         [Tooltip("Материал частиц (URP Particles/Unlit, HDR-цвет для Bloom)")]
         public Material particleMaterial;
+        [Tooltip("Прозрачный светящийся материал призраков-компаньонов (URP Lit, Transparent)")]
+        public Material ghostMaterial;
     }
 }

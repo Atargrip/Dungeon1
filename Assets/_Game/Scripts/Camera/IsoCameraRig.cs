@@ -16,6 +16,18 @@ namespace DungeonJam
         public float smoothTime = 0.2f;
         public Vector3 lookOffset = new Vector3(0f, 1f, 0f);
 
+        [Header("Срез стен")]
+        [Tooltip("Верх стен и колонн между камерой и игроками становится полупрозрачным")]
+        public bool cutawayEnabled = true;
+        [Tooltip("Прозрачность срезанной стены: 0 — полностью исчезает, 1 — не меняется")]
+        [Range(0f, 1f)] public float cutawayMinAlpha = 0.25f;
+        [Tooltip("За сколько секунд стена становится полупрозрачной (и обратно)")]
+        [Range(0.02f, 1f)] public float cutawayFadeTime = 0.15f;
+        [Tooltip("Насколько далеко перед игроком (к камере) срезаются стены, м")]
+        public float cutawayDepth = 9f;
+        [Tooltip("Ширина зоны среза в стороны от игрока, м")]
+        public float cutawayHalfWidth = 4.5f;
+
         private Vector3 velocity;
         private Vector3 basePosition;
         private float currentDistance;

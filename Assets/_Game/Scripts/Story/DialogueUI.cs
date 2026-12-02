@@ -102,6 +102,9 @@ namespace DungeonJam
 
         // ---------------- Диалоги ----------------
         /// <summary>Запуск диалога. format подставляет {enemy}/{item}. Для Bark возвращается сразу.</summary>
+        /// <summary>Реплика появилась на экране (имя говорящего) — призраки-компаньоны подсвечиваются.</summary>
+        public static event Action<string> LineShown;
+
         public Coroutine Play(DialogueDefinition def, Func<string, string> format = null) => StartCoroutine(PlayRoutine(def, format));
 
         public IEnumerator PlayRoutine(DialogueDefinition def, Func<string, string> format = null)
@@ -129,6 +132,7 @@ namespace DungeonJam
                 string full = Format(line.text, format) ?? "";
                 speakerText.text = line.speaker;
                 speakerText.color = line.color;
+                LineShown?.Invoke(line.speaker);
                 accent.color = line.color;
                 nextHint.enabled = false;
                 float shown = 0f;
@@ -215,6 +219,7 @@ namespace DungeonJam
                 var b = barks.Dequeue();
                 barkPanel.SetActive(true);
                 barkAccent.color = b.color;
+                LineShown?.Invoke(b.speaker);
                 string head = $"<color=#{ColorUtility.ToHtmlStringRGB(b.color)}><b>{b.speaker}:</b></color>  ";
                 float shown = 0f;
                 int lastBlip = 0;

@@ -69,6 +69,11 @@ namespace DungeonJam
         public LevelDefinition CurrentLevel => levels != null && LevelIndex >= 0 && LevelIndex < levels.Length ? levels[LevelIndex] : null;
         public readonly List<PlayerController> Players = new List<PlayerController>();
         public readonly List<LobbySlot> Lobby = new List<LobbySlot>();
+        /// <summary>Осколки невыбранных классов — призраки рядом с игроками.</summary>
+        public readonly List<SoulCompanion> Companions = new List<SoulCompanion>();
+        /// <summary>Помогают ли призраки-компаньоны в бою (переключается в лобби, Tab / Y). Хранится между запусками.</summary>
+        public bool CompanionsHelp { get; private set; } = true;
+        private const string CompanionsHelpKey = "CompanionsHelp";
         public Portal ExitPortal { get; private set; }
         public float LobbyCountdown { get; private set; } = -1f;
         /// <summary>Пролог уже показан в этой сессии — «Заново» сразу ведёт в лобби.</summary>
@@ -103,6 +108,7 @@ namespace DungeonJam
             Instance = this;
             Time.timeScale = 1f;
             runSeed = seed != 0 ? seed : System.Environment.TickCount;
+            CompanionsHelp = PlayerPrefs.GetInt(CompanionsHelpKey, 1) == 1;
         }
 
         private void OnDestroy()
@@ -230,6 +236,13 @@ namespace DungeonJam
                     s.ready = true;
                     AudioManager.Play(SoundId.UiConfirm);
                 }
+                if (s.input.TogglePressed)
+                {
+                    CompanionsHelp = !CompanionsHelp;
+                    PlayerPrefs.SetInt(CompanionsHelpKey, CompanionsHelp ? 1 : 0);
+                    PlayerPrefs.Save();
+                    AudioManager.Play(SoundId.UiMove);
+                }
                 if (s.input.BackPressed)
                 {
                     if (s.ready) s.ready = false;
@@ -281,6 +294,26 @@ namespace DungeonJam
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.Snap();
             SetState(GameState.Playing);
             AnnounceLevel();
+            // Души выбранных осколков падают сверху; после приземления появляются призраки невыбранных.
+            StartCoroutine(SoulFall.Routine(Players, SpawnCompanions));
+        }
+
+        /// <summary>Классы, которые никто не выбрал, идут рядом призраками (говорят свои реплики, помогают в бою).</summary>
+        private void SpawnCompanions()
+        {
+            foreach (var c in Companions) if (c != null) Destroy(c.gameObject);
+            Companions.Clear();
+            if (classes == null) return;
+            int slot = 0;
+            foreach (var cls in classes)
+            {
+                if (cls == null) continue;
+                bool chosen = false;
+                foreach (var p in Players) if (p != null && p.ClassDef == cls) { chosen = true; break; }
+                if (chosen) continue;
+                Vector3 pos = TryGetPlayersCenter(null, out var c0) ? c0 : FallbackFocus;
+                Companions.Add(SoulCompanion.Spawn(cls, slot++, pos, theme != null ? theme.ghostMaterial : null));
+            }
         }
 
         // ---------------- Игра ----------------

@@ -23,6 +23,8 @@ namespace DungeonJam
         public abstract bool ConfirmPressed { get; }
         public abstract bool BackPressed { get; }
         public abstract int MenuHorizontal { get; }
+        /// <summary>Переключатель в лобби (компаньоны): Tab / Y.</summary>
+        public virtual bool TogglePressed => false;
 
         public bool IsConnected => Device != null && Device.added;
     }
@@ -99,6 +101,7 @@ namespace DungeonJam
 
         public override bool ConfirmPressed => Kb != null && (Kb.enterKey.wasPressedThisFrame || Kb.spaceKey.wasPressedThisFrame);
         public override bool BackPressed => Kb != null && Kb.escapeKey.wasPressedThisFrame;
+        public override bool TogglePressed => Kb != null && Kb.tabKey.wasPressedThisFrame;
 
         public override int MenuHorizontal
         {
@@ -197,6 +200,7 @@ namespace DungeonJam
         public override int SlotDelta => kb.SlotDelta;
         public override bool ConfirmPressed => kb.ConfirmPressed || AnyPad(g => g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame);
         public override bool BackPressed => kb.BackPressed || AnyPad(g => g.buttonEast.wasPressedThisFrame);
+        public override bool TogglePressed => kb.TogglePressed || AnyPad(g => g.buttonNorth.wasPressedThisFrame);
         public override int MenuHorizontal => kb.MenuHorizontal;
     }
 
@@ -227,6 +231,7 @@ namespace DungeonJam
         public override int SlotDelta => pad.dpad.left.wasPressedThisFrame ? -1 : pad.dpad.right.wasPressedThisFrame ? 1 : 0;
         public override bool ConfirmPressed => pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame;
         public override bool BackPressed => pad.buttonEast.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame;
+        public override bool TogglePressed => pad.buttonNorth.wasPressedThisFrame;
 
         public override int MenuHorizontal
         {

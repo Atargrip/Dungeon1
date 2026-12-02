@@ -75,3 +75,4 @@ MonoBehaviour:
   shockwaveProjectile: {fileID: 7151138922403038922, guid: cd491488d1c091c43aebc008a292c942, type: 3}
   vfxMaterial: {fileID: 2100000, guid: 47b69f72df788b84a9b349227402aed2, type: 2}
   particleMaterial: {fileID: 2100000, guid: d6ccfecea2da1644dafcbed91a53d963, type: 2}
+  ghostMaterial: {fileID: 2100000, guid: fa70ecfd11f686c4988a0ffc236d9fc1, type: 2}

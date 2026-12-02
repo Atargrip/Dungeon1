@@ -57,8 +57,22 @@ namespace DungeonJam
             CarveFloor(rng);
             AssignRoomTypes(level, rng);
             BuildGeometry(level, rng);
-            if (staticBatching) StaticBatchingUtility.Combine(Root.gameObject);
+            if (staticBatching) CombineStatic();
             BuildNavMesh();
+        }
+
+        // Статический батчинг всего, кроме «Upper»-частей стен и колонн: их материалы и прозрачность меняет срез стен.
+        private void CombineStatic()
+        {
+            var list = new List<GameObject>();
+            foreach (var mf in Root.GetComponentsInChildren<MeshFilter>())
+            {
+                bool upper = false;
+                for (var t = mf.transform; t != null && t != Root; t = t.parent)
+                    if (t.name == "Upper") { upper = true; break; }
+                if (!upper) list.Add(mf.gameObject);
+            }
+            StaticBatchingUtility.Combine(list.ToArray(), Root.gameObject);
         }
 
         public void Clear()

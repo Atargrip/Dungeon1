@@ -147,6 +147,7 @@ namespace DungeonJam
 
         private IEnumerator FloorIntro(int floor)
         {
+            while (SoulFall.Running) yield return null;
             yield return new WaitForSecondsRealtime(0.9f);
             var def = floor == 0 ? floor1Intro : floor == 1 ? floor2Intro : floor3Intro;
             if (def != null && gm.State == GameState.Playing) ui.Play(def);
