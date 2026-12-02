@@ -43,6 +43,8 @@ public static class DungeonTemplateBuilder
         public EquipmentPickup equipmentPickup;
         public GameObject sword, axe, hammer, shortBow, longBow, crossbow, fireStaff, sparkWand, stormStaff,
             leatherArmor, chainArmor, plateArmor;
+        public GameObject warriorModel, archerModel, mageModel, legendModel;
+        public LevelStyle pit, ruins, throne, throneGold;
     }
 
     [MenuItem("Tools/Dungeon/Build Template")]
@@ -70,6 +72,9 @@ public static class DungeonTemplateBuilder
         EnsureFolder(DataDir + "/Equipment");
         EnsureFolder(DataDir + "/Perks");
         EnsureFolder(PrefabDir + "/Weapons");
+        EnsureFolder(PrefabDir + "/Characters");
+        EnsureFolder(PrefabDir + "/Props");
+        EnsureFolder(DataDir + "/Styles");
         EnsureFolder(DataDir + "/Dialogue");
         EnsureFolder(SceneDir);
 
@@ -203,41 +208,18 @@ public static class DungeonTemplateBuilder
     {
         var p = new Prefabs();
 
-        // --- Тайлы ---
-        p.floorA = SaveTile(MakeFloor("Floor_A", m.floorA), "Tiles/Floor_A");
-        p.floorB = SaveTile(MakeFloor("Floor_B", m.floorB), "Tiles/Floor_B");
-        {
-            var go = new GameObject("Wall");
-            Prim(PrimitiveType.Cube, "Mesh", go.transform, new Vector3(0f, 1.5f, 0f), new Vector3(2f, 3f, 2f), m.wall, true);
-            NotWalkable(go);
-            p.wall = SaveTile(go, "Tiles/Wall");
-        }
-        {
-            var go = new GameObject("Pillar");
-            Prim(PrimitiveType.Cube, "Mesh", go.transform, new Vector3(0f, 1.5f, 0f), new Vector3(1.1f, 3f, 1.1f), m.pillar, true);
-            Prim(PrimitiveType.Cube, "Base", go.transform, new Vector3(0f, 0.2f, 0f), new Vector3(1.5f, 0.4f, 1.5f), m.pillar);
-            NotWalkable(go);
-            p.pillar = SaveTile(go, "Tiles/Pillar");
-        }
-        {
-            var go = new GameObject("Torch");
-            Prim(PrimitiveType.Cube, "Stick", go.transform, new Vector3(0f, 1.9f, 0.15f), new Vector3(0.12f, 0.5f, 0.12f), m.torchStick);
-            Prim(PrimitiveType.Sphere, "Flame", go.transform, new Vector3(0f, 2.25f, 0.18f), Vector3.one * 0.24f, m.flame);
-            var l = AddLight(go.transform, "Light", new Vector3(0f, 2.4f, 0.7f), new Color(1f, 0.55f, 0.25f), 6f, 11f);
-            l.gameObject.AddComponent<TorchFlicker>();
-            p.torch = SaveTile(go, "Tiles/Torch");
-        }
+        // --- Блочная палитра и стили этажей (тайлы, свет, декор) ---
+        var P = VoxelModels.CreatePalette();
+        CreateStyles(p, P);
+        DeleteLegacyTiles();
 
         // --- Портал ---
         {
             var go = new GameObject("Portal");
             var portal = go.AddComponent<Portal>();
-            var disc = Prim(PrimitiveType.Cylinder, "Disc", go.transform, new Vector3(0f, 0.06f, 0f), new Vector3(2.4f, 0.03f, 2.4f), m.portal);
-            Prim(PrimitiveType.Cube, "PillarL", go.transform, new Vector3(-1.6f, 1.5f, 0f), new Vector3(0.4f, 3f, 0.4f), m.stone);
-            Prim(PrimitiveType.Cube, "PillarR", go.transform, new Vector3(1.6f, 1.5f, 0f), new Vector3(0.4f, 3f, 0.4f), m.stone);
-            Prim(PrimitiveType.Cube, "Top", go.transform, new Vector3(0f, 3.1f, 0f), new Vector3(3.6f, 0.4f, 0.5f), m.stone);
-            portal.discRenderer = disc.GetComponent<Renderer>();
-            portal.portalLight = AddLight(go.transform, "Light", new Vector3(0f, 1.5f, 0f), new Color(0.3f, 0.7f, 1f), 5f, 9f);
+            portal.discRenderer = VoxelModels.PortalParts(go.transform);
+            portal.openColor = new Color(2.4f, 0.9f, 4.2f);
+            portal.portalLight = AddLight(go.transform, "Light", new Vector3(0f, 1.5f, 0f), new Color(0.7f, 0.4f, 1f), 5f, 9f);
             p.portal = SaveGo(go, "Portal");
         }
 
@@ -249,16 +231,17 @@ public static class DungeonTemplateBuilder
             col.center = new Vector3(0f, 1f, 0f);
             col.height = 2f;
             col.radius = 0.5f;
-            Prim(PrimitiveType.Capsule, "Body", go.transform, new Vector3(0f, 1f, 0f), new Vector3(1f, 1f, 1f), m.merchant);
-            Prim(PrimitiveType.Cube, "Hat", go.transform, new Vector3(0f, 2.15f, 0f), new Vector3(0.9f, 0.3f, 0.9f), m.merchantHat);
-            Prim(PrimitiveType.Cube, "Nose", go.transform, new Vector3(0f, 1.5f, 0.45f), new Vector3(0.2f, 0.2f, 0.3f), m.dark);
+            VoxelModels.Merchant("Merchant").transform.SetParent(go.transform, false);
             AddLight(go.transform, "Lantern", new Vector3(0f, 3.5f, 1.5f), new Color(1f, 0.85f, 0.5f), 3f, 11f);
             p.shopKeeper = SaveGo(go, "ShopKeeper");
         }
         {
             var go = new GameObject("ShopPedestal");
             var ped = go.AddComponent<ShopPedestal>();
-            Prim(PrimitiveType.Cube, "Mesh", go.transform, new Vector3(0f, 0.5f, 0f), new Vector3(0.9f, 1f, 0.9f), m.pedestal, true);
+            VoxelModels.PedestalParts(go.transform);
+            var pcol = go.AddComponent<BoxCollider>();
+            pcol.center = new Vector3(0f, 0.5f, 0f);
+            pcol.size = new Vector3(0.9f, 1f, 0.9f);
             var anchor = new GameObject("ItemAnchor").transform;
             anchor.SetParent(go.transform, false);
             anchor.localPosition = new Vector3(0f, 1.5f, 0f);
@@ -273,13 +256,7 @@ public static class DungeonTemplateBuilder
             var col = go.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, 0.45f, 0f);
             col.size = new Vector3(1.3f, 0.9f, 0.9f);
-            Prim(PrimitiveType.Cube, "Base", go.transform, new Vector3(0f, 0.3f, 0f), new Vector3(1.2f, 0.6f, 0.8f), m.wood);
-            Prim(PrimitiveType.Cube, "Trim", go.transform, new Vector3(0f, 0.3f, 0.41f), new Vector3(0.25f, 0.25f, 0.02f), m.gold);
-            var pivot = new GameObject("LidPivot").transform;
-            pivot.SetParent(go.transform, false);
-            pivot.localPosition = new Vector3(0f, 0.6f, -0.4f);
-            Prim(PrimitiveType.Cube, "Lid", pivot, new Vector3(0f, 0.12f, 0.4f), new Vector3(1.25f, 0.24f, 0.85f), m.wood);
-            chest.lid = pivot;
+            chest.lid = VoxelModels.ChestParts(go.transform);
             p.chest = SaveGo(go, "Chest");
         }
 
@@ -287,21 +264,21 @@ public static class DungeonTemplateBuilder
         {
             var go = new GameObject("GoldCoin");
             var pick = go.AddComponent<Pickup>();
-            var coin = Prim(PrimitiveType.Cylinder, "Coin", go.transform, Vector3.zero, new Vector3(0.4f, 0.04f, 0.4f), m.gold);
-            coin.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             pick.gold = 1;
             pick.magnetRadius = 5f;
-            pick.visualRenderer = coin.GetComponent<Renderer>();
+            pick.visualRenderer = VoxelModels.CoinParts(go.transform);
             p.gold = SaveGo(go, "GoldCoin").GetComponent<Pickup>();
         }
         {
             var go = new GameObject("ItemPickup");
             var pick = go.AddComponent<Pickup>();
-            var orb = Prim(PrimitiveType.Sphere, "Orb", go.transform, Vector3.zero, Vector3.one * 0.45f, m.item);
             pick.gold = 0;
             pick.magnetRadius = 0f;
             pick.collectRadius = 1f;
-            pick.visualRenderer = orb.GetComponent<Renderer>();
+            pick.visualRenderer = new VoxelKit.VB()
+                .Box(Vector3.zero, new Vector3(0.3f, 0.3f, 0.3f), m.item, new Vector3(45f, 45f, 0f))
+                .Box(Vector3.zero, new Vector3(0.18f, 0.44f, 0.18f), m.item, new Vector3(0f, 45f, 0f))
+                .Spawn("Obj_ItemGem", "Gem", go.transform, default, ShadowCastingMode.Off);
             p.item = SaveGo(go, "ItemPickup").GetComponent<Pickup>();
         }
 
@@ -314,36 +291,24 @@ public static class DungeonTemplateBuilder
         p.shockwave = MakeProjectile("Shockwave", PrimitiveType.Cube, new Vector3(1.8f, 0.25f, 0.35f), m.shock, new Color(4f, 1.8f, 0.4f), 0.7f, new Color(1f, 0.6f, 0.2f));
 
         // --- Модели оружия и брони (+Z — вдоль оружия, точка хвата в начале координат) ---
-        p.sword = Model("Sword", t =>
-        {
-            Prim(PrimitiveType.Cube, "Blade", t, new Vector3(0f, 0f, 0.55f), new Vector3(0.08f, 0.05f, 0.9f), m.metal);
-            Prim(PrimitiveType.Cube, "Guard", t, new Vector3(0f, 0f, 0.08f), new Vector3(0.32f, 0.06f, 0.07f), m.gold);
-            Prim(PrimitiveType.Cube, "Grip", t, new Vector3(0f, 0f, -0.07f), new Vector3(0.06f, 0.06f, 0.22f), m.wood);
-        });
-        p.axe = Model("Axe", t =>
-        {
-            Prim(PrimitiveType.Cube, "Handle", t, new Vector3(0f, 0f, 0.4f), new Vector3(0.07f, 0.07f, 1f), m.wood);
-            Prim(PrimitiveType.Cube, "Head", t, new Vector3(0f, 0.14f, 0.8f), new Vector3(0.06f, 0.4f, 0.32f), m.metal);
-        });
-        p.hammer = Model("Hammer", t =>
-        {
-            Prim(PrimitiveType.Cube, "Handle", t, new Vector3(0f, 0f, 0.4f), new Vector3(0.07f, 0.07f, 1f), m.wood);
-            Prim(PrimitiveType.Cube, "Head", t, new Vector3(0f, 0f, 0.92f), new Vector3(0.36f, 0.32f, 0.3f), m.metal);
-        });
-        p.shortBow = Model("ShortBow", t => BowParts(t, 0.5f, m));
-        p.longBow = Model("LongBow", t => BowParts(t, 0.75f, m));
-        p.crossbow = Model("Crossbow", t =>
-        {
-            Prim(PrimitiveType.Cube, "Stock", t, new Vector3(0f, 0f, 0.3f), new Vector3(0.08f, 0.08f, 0.7f), m.wood);
-            Prim(PrimitiveType.Cube, "Bow", t, new Vector3(0f, 0f, 0.58f), new Vector3(0.7f, 0.05f, 0.06f), m.metal);
-            Prim(PrimitiveType.Cube, "String", t, new Vector3(0f, 0.03f, 0.45f), new Vector3(0.66f, 0.01f, 0.01f), m.bowString);
-        });
-        p.fireStaff = Model("FireStaff", t => StaffParts(t, 0.7f, 0.22f, m.orbFire, new Color(1f, 0.5f, 0.15f), m));
-        p.sparkWand = Model("SparkWand", t => StaffParts(t, 0.25f, 0.14f, m.orbSpark, new Color(0.7f, 0.4f, 1f), m));
-        p.stormStaff = Model("StormStaff", t => StaffParts(t, 0.75f, 0.28f, m.orbStorm, new Color(0.4f, 0.8f, 1f), m));
-        p.leatherArmor = Model("LeatherArmor", t => ArmorParts(t, m.leather, false));
-        p.chainArmor = Model("ChainArmor", t => ArmorParts(t, m.metal, false));
-        p.plateArmor = Model("PlateArmor", t => ArmorParts(t, m.metal, true));
+        p.sword = Model("Sword", t => VoxelModels.Sword(t));
+        p.axe = Model("Axe", VoxelModels.Axe);
+        p.hammer = Model("Hammer", VoxelModels.Hammer);
+        p.shortBow = Model("ShortBow", t => VoxelModels.Bow(t, 0.5f, "W_ShortBow"));
+        p.longBow = Model("LongBow", t => VoxelModels.Bow(t, 0.75f, "W_LongBow"));
+        p.crossbow = Model("Crossbow", VoxelModels.Crossbow);
+        p.fireStaff = Model("FireStaff", t => VoxelModels.Staff(t, "W_FireStaff", 1.05f, m.orbFire, new Color(1f, 0.5f, 0.15f)));
+        p.sparkWand = Model("SparkWand", t => VoxelModels.Staff(t, "W_SparkWand", 0.4f, m.orbSpark, new Color(0.7f, 0.4f, 1f)));
+        p.stormStaff = Model("StormStaff", t => VoxelModels.Staff(t, "W_StormStaff", 1.15f, m.orbStorm, new Color(0.4f, 0.8f, 1f)));
+        p.leatherArmor = Model("LeatherArmor", t => VoxelModels.Armor(t, "W_LeatherArmor", P.leather, false));
+        p.chainArmor = Model("ChainArmor", t => VoxelModels.Armor(t, "W_ChainArmor", P.iron, false));
+        p.plateArmor = Model("PlateArmor", t => VoxelModels.Armor(t, "W_PlateArmor", P.steel, true));
+
+        // --- Модели героев (кости для BlockyAnimator, оружие — в HandR) ---
+        p.warriorModel = VoxelKit.SavePrefab(VoxelModels.Knight("Warrior", P.steel, P.gold, P.clothRed, P.clothRed, P.glowOrange, true, true), $"{PrefabDir}/Characters/Warrior.prefab");
+        p.mageModel = VoxelKit.SavePrefab(VoxelModels.Mage("Mage"), $"{PrefabDir}/Characters/Mage.prefab");
+        p.archerModel = VoxelKit.SavePrefab(VoxelModels.Archer("Archer"), $"{PrefabDir}/Characters/Archer.prefab");
+        p.legendModel = VoxelKit.SavePrefab(VoxelModels.Knight("Legend", P.gold, P.clothWhite, P.clothWhite, P.clothRed, P.glowWhite, true, true), $"{PrefabDir}/Characters/Legend.prefab");
 
         // --- Снаряжение на земле ---
         {
@@ -382,7 +347,6 @@ public static class DungeonTemplateBuilder
             var visual = new GameObject("Visual").transform;
             visual.SetParent(go.transform, false);
             var body = Prim(PrimitiveType.Capsule, "Body", visual, new Vector3(0f, 1f, 0f), new Vector3(0.8f, 1f, 0.8f), m.playerBody);
-            Prim(PrimitiveType.Cube, "Visor", visual, new Vector3(0f, 1.45f, 0.33f), new Vector3(0.5f, 0.14f, 0.2f), m.dark);
             var weaponAnchor = new GameObject("WeaponAnchor").transform;
             weaponAnchor.SetParent(visual, false);
             weaponAnchor.localPosition = new Vector3(0.45f, 1f, 0.05f);
@@ -399,11 +363,163 @@ public static class DungeonTemplateBuilder
         }
 
         // --- Враги ---
-        p.skeleton = MakeEnemy("Skeleton", PrimitiveType.Capsule, new Vector3(0.75f, 0.95f, 0.75f), m.skeleton, m.eyes, 0.4f, 1.9f);
-        p.archer = MakeEnemy("SkeletonArcher", PrimitiveType.Capsule, new Vector3(0.6f, 0.9f, 0.6f), m.archer, m.eyes, 0.35f, 1.8f);
-        p.golem = MakeEnemy("Golem", PrimitiveType.Cube, new Vector3(1.5f, 1.8f, 1.2f), m.golem, m.eyes, 0.8f, 1.8f);
-        p.boss = MakeEnemy("CryptLord", PrimitiveType.Cube, new Vector3(2.4f, 3f, 2f), m.boss, m.eyes, 1.2f, 3f);
+        p.skeleton = MakeEnemy("Skeleton", VoxelModels.Skeleton("Skeleton", false, 1f), 0.4f, 1.9f);
+        p.archer = MakeEnemy("SkeletonArcher", VoxelModels.Skeleton("SkeletonArcher", true, 0.95f), 0.35f, 1.8f);
+        p.golem = MakeEnemy("Golem", VoxelModels.Golem("Golem", 1.1f), 0.8f, 2.1f);
+        p.boss = MakeEnemy("CryptLord", VoxelModels.CryptLord("CryptLord", 1.45f), 1.2f, 3.2f);
         return p;
+    }
+
+    // =====================================================================
+    // Стили этажей: тайлы, свет и декор (блочные модели из VoxelModels)
+    // =====================================================================
+    private static void CreateStyles(Prefabs p, VoxelModels.Pal P)
+    {
+        Color teal = new Color(0.35f, 0.9f, 1f), orange = new Color(1f, 0.55f, 0.22f), gold = new Color(1f, 0.75f, 0.35f);
+
+        // Этаж 1 «Яма отбросов»: мшистый серый камень, мокрые плиты, лужи, кости, бирюзовые огни.
+        var pit = Asset<LevelStyle>($"{DataDir}/Styles/Style_Pit.asset", out _);
+        pit.floorTiles = new[]
+        {
+            VoxelModels.Floor("Pit", "A", 11, new[] { P.floorPit, P.floorPit, P.floorPitCrack }),
+            VoxelModels.Floor("Pit", "B", 12, new[] { P.floorPit, P.floorPitMoss }),
+            VoxelModels.Floor("Pit", "C", 13, new[] { P.floorPitWet, P.floorPit }, P.water, 0.22f),
+            VoxelModels.Floor("Pit", "D", 14, new[] { P.floorPitMoss, P.floorPitMoss, P.floorPit }, null, 0f, P.moss, 0.5f),
+        };
+        pit.wallTiles = new[]
+        {
+            VoxelModels.Wall("Pit", "A", 21, P.stoneBrickMoss, null, P.blocks, P.moss),
+            VoxelModels.Wall("Pit", "B", 22, P.stoneBrick, null, P.blocks, P.moss),
+            VoxelModels.Wall("Pit", "C", 23, P.stoneBrick, P.stoneBrickMoss, P.stoneBrick, P.moss),
+        };
+        pit.pillars = new[]
+        {
+            VoxelModels.Pillar("Pit", "A", 31, P.stoneBrick, P.blocks, P.moss, P.flameTeal, teal, false),
+            VoxelModels.Pillar("Pit", "B", 32, P.stoneBrickMoss, P.blocks, P.moss, P.flameTeal, teal, true),
+        };
+        pit.torches = new[] { VoxelModels.WallTorch("Pit", P.flameTeal, teal), VoxelModels.Brazier("Pit", P.flameTeal, teal) };
+        pit.floorDecor = new[]
+        {
+            VoxelModels.BonePile("Pit_Bones_A", 41), VoxelModels.BonePile("Pit_Bones_B", 42), VoxelModels.Rubble("Pit_Rubble", 43, P.stoneBrick),
+            VoxelModels.Puddle("Pit_Puddle_A", 44), VoxelModels.Puddle("Pit_Puddle_B", 45), VoxelModels.MossPatch("Pit_Moss", 46, P.moss),
+            VoxelModels.Mushrooms("Pit_Mushrooms", 47),
+        };
+        pit.floorObstacles = new[] { VoxelModels.BrokenPillar("Pit_BrokenPillar", P.stoneBrickMoss, P.blocks), VoxelModels.Crate("Pit_Crate") };
+        pit.wallDecor = new[] { VoxelModels.Chains("Pit_Chains"), VoxelModels.IronBars("Pit_Bars") };
+        pit.exitDecor = null;
+        pit.decorDensity = 1.2f; pit.obstacleDensity = 0.8f; pit.wallDecorChance = 0.12f;
+
+        // Этаж 2 «Затопленные пещеры»: заросшие руины, лианы, вода, деревья, ящики и бочки, оранжевые факелы, фиолетовые руны.
+        var ruins = Asset<LevelStyle>($"{DataDir}/Styles/Style_Ruins.asset", out _);
+        ruins.floorTiles = new[]
+        {
+            VoxelModels.Floor("Ruins", "A", 51, new[] { P.cobble, P.cobbleMoss }),
+            VoxelModels.Floor("Ruins", "B", 52, new[] { P.cobbleMoss, P.grass }),
+            VoxelModels.Floor("Ruins", "C", 53, new[] { P.cobble, P.cobbleMoss }, P.water, 0.25f),
+            VoxelModels.Floor("Ruins", "D", 54, new[] { P.grass, P.grass, P.cobbleMoss }, null, 0f, P.leavesLight, 0.4f),
+        };
+        ruins.wallTiles = new[]
+        {
+            VoxelModels.Wall("Ruins", "A", 61, P.ruinStone, null, P.ruinStoneMoss, P.moss, P.leaves),
+            VoxelModels.Wall("Ruins", "B", 62, P.ruinStoneMoss, null, P.ruinStone, P.moss, P.leavesLight),
+            VoxelModels.Wall("Ruins", "C", 63, P.redBrick, P.ruinStone, P.ruinStoneMoss, P.moss, P.leaves),
+        };
+        ruins.pillars = new[]
+        {
+            VoxelModels.Pillar("Ruins", "A", 71, P.ruinStone, P.ruinStoneMoss, P.moss, P.flameOrange, orange, false),
+            VoxelModels.Pillar("Ruins", "B", 72, P.ruinStoneMoss, P.ruinStone, P.moss, P.flameOrange, orange, true),
+        };
+        ruins.torches = new[] { VoxelModels.WallTorch("Ruins", P.flameOrange, orange), VoxelModels.Brazier("Ruins", P.flameOrange, orange) };
+        ruins.floorDecor = new[]
+        {
+            VoxelModels.Roots("Ruins_Roots", 81), VoxelModels.Bush("Ruins_Bush", 82), VoxelModels.MossPatch("Ruins_Moss", 83, P.moss),
+            VoxelModels.Puddle("Ruins_Puddle", 84), VoxelModels.Mushrooms("Ruins_Mushrooms", 85), VoxelModels.RuneSlab("Ruins_RuneSlab"),
+        };
+        ruins.floorObstacles = new[]
+        {
+            VoxelModels.Crate("Ruins_Crate"), VoxelModels.Barrel("Ruins_Barrel"), VoxelModels.Tree("Ruins_Tree", 86),
+            VoxelModels.BrokenPillar("Ruins_BrokenPillar", P.ruinStoneMoss, P.ruinStone),
+        };
+        ruins.wallDecor = new[] { VoxelModels.WallVines("Ruins_Vines", 87), VoxelModels.Banner("Ruins_Banner", P.clothGreen) };
+        ruins.exitDecor = null;
+        ruins.decorDensity = 1.3f; ruins.obstacleDensity = 1.1f; ruins.wallDecorChance = 0.16f;
+
+        // Этаж 3 «Тронный зал»: тёмный кирпич с красной полосой, колонны с фонарями, решётки, бирюзовое пламя, трон.
+        var throne = Asset<LevelStyle>($"{DataDir}/Styles/Style_Throne.asset", out _);
+        var throneFloors = new[]
+        {
+            VoxelModels.Floor("Throne", "A", 91, new[] { P.floorThrone }),
+            VoxelModels.Floor("Throne", "B", 92, new[] { P.floorThrone, P.floorThroneCrack }),
+            VoxelModels.Floor("Throne", "C", 93, new[] { P.floorThroneMoss, P.floorThrone }, null, 0f, P.moss, 0.3f),
+        };
+        throne.floorTiles = throneFloors;
+        throne.wallTiles = new[]
+        {
+            VoxelModels.Wall("Throne", "A", 101, P.darkBrick, P.redBrick, P.blocks, P.moss),
+            VoxelModels.Wall("Throne", "B", 102, P.darkBrickMoss, null, P.blocks, P.moss),
+            VoxelModels.Wall("Throne", "C", 103, P.darkBrick, null, P.blocks),
+        };
+        throne.pillars = new[]
+        {
+            VoxelModels.Pillar("Throne", "A", 111, P.darkBrick, P.blocks, null, P.flameTeal, teal, false),
+            VoxelModels.Pillar("Throne", "B", 112, P.darkBrick, P.blocks, P.moss, P.flameTeal, teal, true),
+        };
+        throne.torches = new[]
+        {
+            VoxelModels.HangingLantern("Throne", P.flameTeal, teal), VoxelModels.Brazier("Throne", P.flameTeal, teal), VoxelModels.WallTorch("Throne", P.flameTeal, teal),
+        };
+        throne.floorDecor = new[]
+        {
+            VoxelModels.BonePile("Throne_Bones", 121), VoxelModels.Candles("Throne_Candles", 122), VoxelModels.Rubble("Throne_Rubble", 123, P.blocks),
+            VoxelModels.Puddle("Throne_Puddle", 124),
+        };
+        throne.floorObstacles = new[] { VoxelModels.BrokenPillar("Throne_BrokenPillar", P.darkBrick, P.blocks), VoxelModels.Barrel("Throne_Barrel") };
+        throne.wallDecor = new[] { VoxelModels.Chains("Throne_Chains"), VoxelModels.IronBars("Throne_Bars"), VoxelModels.Banner("Throne_Banner", P.clothRed) };
+        throne.exitDecor = VoxelModels.Throne("Throne_Seat", P.blocks, P.iron, P.flameTeal, P.clothBoss, teal);
+        throne.decorDensity = 0.9f; throne.obstacleDensity = 0.7f; throne.wallDecorChance = 0.18f;
+
+        // Пролог: тот же тронный зал во всём великолепии — золото, свечи, тёплый свет.
+        var gold2 = Asset<LevelStyle>($"{DataDir}/Styles/Style_ThroneGold.asset", out _);
+        gold2.floorTiles = new[] { throneFloors[0], throneFloors[1] };
+        gold2.wallTiles = new[]
+        {
+            VoxelModels.Wall("ThroneGold", "A", 131, P.darkBrick, P.redBrick, P.gold),
+            VoxelModels.Wall("ThroneGold", "B", 132, P.darkBrick, null, P.gold),
+        };
+        gold2.pillars = new[]
+        {
+            VoxelModels.Pillar("ThroneGold", "A", 141, P.darkBrick, P.gold, null, P.flameGold, gold, true),
+            VoxelModels.Pillar("ThroneGold", "B", 142, P.darkBrick, P.gold, null, P.flameGold, gold, false),
+        };
+        gold2.torches = new[]
+        {
+            VoxelModels.HangingLantern("ThroneGold", P.flameGold, gold), VoxelModels.Brazier("ThroneGold", P.flameGold, gold), VoxelModels.WallTorch("ThroneGold", P.flameGold, gold),
+        };
+        gold2.floorDecor = new[] { VoxelModels.Candles("Gold_Candles_A", 151), VoxelModels.Candles("Gold_Candles_B", 152) };
+        gold2.floorObstacles = new GameObject[0];
+        gold2.wallDecor = new[] { VoxelModels.Banner("Gold_Banner", P.clothRed) };
+        gold2.exitDecor = VoxelModels.Throne("Throne_Gold", P.blocks, P.gold, P.flameGold, P.clothRed, gold);
+        gold2.decorDensity = 0.6f; gold2.obstacleDensity = 0f; gold2.wallDecorChance = 0.25f;
+
+        Dirty(pit, ruins, throne, gold2);
+        p.pit = pit; p.ruins = ruins; p.throne = throne; p.throneGold = gold2;
+
+        // Запасной набор темы (если у уровня нет стиля) — «Яма».
+        p.floorA = pit.floorTiles[0];
+        p.floorB = pit.floorTiles[1];
+        p.wall = pit.wallTiles[0];
+        p.pillar = pit.pillars[0];
+        p.torch = pit.torches[0];
+    }
+
+    // Старые тайлы из примитивов больше не используются.
+    private static void DeleteLegacyTiles()
+    {
+        foreach (var n in new[] { "Floor_A", "Floor_B", "Wall", "Pillar", "Torch" })
+        {
+            string path = $"{PrefabDir}/Tiles/{n}.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) AssetDatabase.DeleteAsset(path);
+        }
     }
 
     private static GameObject MakeFloor(string name, Material mat)
@@ -463,7 +579,7 @@ public static class DungeonTemplateBuilder
         return SaveGo(go, "Projectiles/" + name).GetComponent<Projectile>();
     }
 
-    private static EnemyAI MakeEnemy(string name, PrimitiveType shape, Vector3 bodyScale, Material body, Material eyes, float radius, float height)
+    private static EnemyAI MakeEnemy(string name, GameObject model, float radius, float height)
     {
         var go = new GameObject(name);
         var col = go.AddComponent<CapsuleCollider>();
@@ -479,17 +595,9 @@ public static class DungeonTemplateBuilder
 
         var visual = new GameObject("Visual").transform;
         visual.SetParent(go.transform, false);
-        float centerY = shape == PrimitiveType.Capsule ? bodyScale.y : bodyScale.y * 0.5f;
-        var b = Prim(shape, "Body", visual, new Vector3(0f, centerY, 0f), bodyScale, body);
-        float eyeY = centerY + bodyScale.y * (shape == PrimitiveType.Capsule ? 0.55f : 0.3f);
-        float eyeZ = bodyScale.z * 0.5f;
-        float eyeX = bodyScale.x * 0.18f;
-        Vector3 eyeScale = Vector3.one * Mathf.Max(0.09f, bodyScale.x * 0.1f);
-        Prim(PrimitiveType.Cube, "EyeL", visual, new Vector3(-eyeX, eyeY, eyeZ), eyeScale, eyes);
-        Prim(PrimitiveType.Cube, "EyeR", visual, new Vector3(eyeX, eyeY, eyeZ), eyeScale, eyes);
-
-        ai.bodyRenderer = b.GetComponent<Renderer>();
+        model.transform.SetParent(visual, false);
         ai.visual = visual;
+        ai.bodyRenderer = model.GetComponentInChildren<Renderer>();
         return SaveGo(go, "Enemies/" + name).GetComponent<EnemyAI>();
     }
 
@@ -763,6 +871,14 @@ public static class DungeonTemplateBuilder
         l3.relicPool = new EquipmentDefinition[0];
         Dirty(l1, l2, l3);
 
+        l1.style = p.pit; l2.style = p.ruins; l3.style = p.throne; prologue.style = p.throneGold;
+        // Атмосфера под стиль этажа (проставляется при каждом Build Template).
+        LightingPreset(l1, 0); LightingPreset(l2, 1); LightingPreset(l3, 2); LightingPreset(prologue, 3);
+        Dirty(l1, l2, l3, prologue);
+
+        warrior.modelPrefab = p.warriorModel; archer.modelPrefab = p.archerModel; mage.modelPrefab = p.mageModel;
+        legend.modelPrefab = p.legendModel;
+        Dirty(legend);
         warrior.weaponFamily = Melee; warrior.startingWeapon = sword;
         archer.weaponFamily = Bow; archer.startingWeapon = shortBow;
         mage.weaponFamily = Staff; mage.startingWeapon = fireStaff;
@@ -1018,15 +1134,20 @@ public static class DungeonTemplateBuilder
         l.fogEnd = 85f;
         switch (index)
         {
-            case 0: // Крипта — холодный лунный свет, тёплые факелы
-                l.ambientColor = new Color(0.22f, 0.22f, 0.3f); l.fogColor = new Color(0.03f, 0.03f, 0.05f);
-                l.moonColor = new Color(0.55f, 0.65f, 0.95f); l.moonIntensity = 0.55f;
-                l.torchColor = new Color(1f, 0.55f, 0.25f); l.torchIntensity = 6f;
+            case 0: // Яма отбросов — сырой холодный камень, бирюзовые огни
+                l.ambientColor = new Color(0.16f, 0.22f, 0.24f); l.fogColor = new Color(0.01f, 0.03f, 0.035f);
+                l.moonColor = new Color(0.45f, 0.75f, 0.85f); l.moonIntensity = 0.5f;
+                l.torchColor = new Color(0.35f, 0.9f, 1f); l.torchIntensity = 6f; l.torchChance = 0.16f;
                 break;
-            case 1: // Пещеры — бирюзовый
-                l.ambientColor = new Color(0.14f, 0.24f, 0.26f); l.fogColor = new Color(0.01f, 0.04f, 0.05f);
-                l.moonColor = new Color(0.4f, 0.75f, 0.8f); l.moonIntensity = 0.5f;
-                l.torchColor = new Color(0.45f, 1f, 0.75f); l.torchIntensity = 5.5f;
+            case 1: // Затопленные пещеры — заросшие руины, зеленоватый полумрак, оранжевые факелы
+                l.ambientColor = new Color(0.2f, 0.25f, 0.17f); l.fogColor = new Color(0.02f, 0.035f, 0.02f);
+                l.moonColor = new Color(0.6f, 0.8f, 0.55f); l.moonIntensity = 0.55f;
+                l.torchColor = new Color(1f, 0.55f, 0.22f); l.torchIntensity = 6.5f; l.torchChance = 0.18f;
+                break;
+            case 2: // Тронный зал — холодный синий, бирюзовое пламя
+                l.ambientColor = new Color(0.22f, 0.24f, 0.32f); l.fogColor = new Color(0.015f, 0.02f, 0.04f);
+                l.moonColor = new Color(0.55f, 0.68f, 1f); l.moonIntensity = 0.62f;
+                l.torchColor = new Color(0.3f, 0.85f, 1f); l.torchIntensity = 6.5f; l.torchChance = 0.2f;
                 break;
             case 3: // Пролог — золотой тронный зал во всём великолепии
                 l.ambientColor = new Color(0.32f, 0.26f, 0.18f); l.fogColor = new Color(0.05f, 0.035f, 0.02f);
@@ -1168,9 +1289,9 @@ public static class DungeonTemplateBuilder
         CreateVolume(profile);
 
         // Небольшая декорация за меню: пол и факелы.
-        var floor = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/Floor_A.prefab");
-        var wall = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/Wall.prefab");
-        var torch = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/Torch.prefab");
+        var floor = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/Throne/Floor_A.prefab");
+        var wall = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/ThroneGold/Wall_A.prefab");
+        var torch = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/ThroneGold/Torch.prefab");
         var deco = new GameObject("Decoration").transform;
         for (int x = -6; x <= 6; x++)
         {

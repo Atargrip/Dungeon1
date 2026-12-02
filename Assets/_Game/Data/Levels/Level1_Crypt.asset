@@ -37,12 +37,13 @@ MonoBehaviour:
   startMaxEnemyCost: 1
   relicPool:
   - {fileID: 11400000, guid: ecc23341c4b2e2f4caa124cf17c85ccb, type: 2}
-  ambientColor: {r: 0.22, g: 0.22, b: 0.3, a: 1}
-  fogColor: {r: 0.03, g: 0.03, b: 0.05, a: 1}
+  style: {fileID: 11400000, guid: 85dad4e8f51d7264a8f84bb775aa0917, type: 2}
+  ambientColor: {r: 0.16, g: 0.22, b: 0.24, a: 1}
+  fogColor: {r: 0.01, g: 0.03, b: 0.035, a: 1}
   fogStart: 38
   fogEnd: 85
-  moonColor: {r: 0.55, g: 0.65, b: 0.95, a: 1}
-  moonIntensity: 0.55
-  torchColor: {r: 1, g: 0.55, b: 0.25, a: 1}
+  moonColor: {r: 0.45, g: 0.75, b: 0.85, a: 1}
+  moonIntensity: 0.5
+  torchColor: {r: 0.35, g: 0.9, b: 1, a: 1}
   torchIntensity: 6
-  torchChance: 0.14
+  torchChance: 0.16

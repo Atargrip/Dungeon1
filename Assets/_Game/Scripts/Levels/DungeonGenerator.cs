@@ -63,6 +63,7 @@ namespace DungeonJam
 
         public void Clear()
         {
+            WallCutaway.Clear();
             if (surface != null) surface.RemoveData();
             surface = null;
             if (Root != null)
@@ -265,12 +266,44 @@ namespace DungeonJam
         }
 
         // ---------- 4. Геометрия ----------
+        private static GameObject[] Pick(GameObject[] primary, params GameObject[] fallback)
+        {
+            if (primary != null && primary.Length > 0) return primary;
+            var list = new List<GameObject>();
+            if (fallback != null) foreach (var f in fallback) if (f != null) list.Add(f);
+            return list.ToArray();
+        }
+
+        /// <summary>Вариант из набора: первый — примерно в половине случаев, остальные поровну.</summary>
+        private static GameObject Variant(GameObject[] set, System.Random rng)
+        {
+            if (set == null || set.Length == 0) return null;
+            var go = set[rng.NextDouble() < 0.5 ? 0 : rng.Next(set.Length)];
+            return go != null ? go : set[0];
+        }
+
+        // Направление взгляда камеры в клетках сетки (для среза стен и выбора видимых граней).
+        private static Vector2Int CameraForwardCells()
+        {
+            float yaw = IsoCameraRig.Instance != null ? IsoCameraRig.Instance.yaw : 45f;
+            Vector3 f = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            return new Vector2Int(Mathf.Abs(f.x) < 0.2f ? 0 : (int)Mathf.Sign(f.x), Mathf.Abs(f.z) < 0.2f ? 0 : (int)Mathf.Sign(f.z));
+        }
+
         private void BuildGeometry(LevelDefinition level, System.Random rng)
         {
             var floorParent = Child("Floor");
             var wallParent = Child("Walls");
             var propParent = Child("Props");
-            var torchPositions = new List<Vector3>();
+            var placedOnWalls = new List<Vector3>();
+            var st = level.style;
+
+            var floors = Pick(st != null ? st.floorTiles : null, theme.floorTiles);
+            var walls = Pick(st != null ? st.wallTiles : null, theme.wallTile);
+            var pillars = Pick(st != null ? st.pillars : null, theme.pillar);
+            var torches = Pick(st != null ? st.torches : null, theme.torch);
+            var wallDecor = st != null ? st.wallDecor : null;
+            Vector2Int camFwd = CameraForwardCells();
 
             for (int x = 0; x < width; x++)
             {
@@ -279,48 +312,154 @@ namespace DungeonJam
                     Vector3 pos = CellToWorld(x, y);
                     if (floor[x, y])
                     {
-                        if (theme.floorTiles != null && theme.floorTiles.Length > 0)
-                            Instantiate(theme.floorTiles[rng.Next(theme.floorTiles.Length)], pos, Quaternion.identity, floorParent);
+                        var tile = Variant(floors, rng);
+                        if (tile != null) Instantiate(tile, pos, Quaternion.Euler(0f, rng.Next(4) * 90f, 0f), floorParent);
                         continue;
                     }
                     if (!HasFloorNeighbour(x, y)) continue;
-                    if (theme.wallTile != null) Instantiate(theme.wallTile, pos, Quaternion.identity, wallParent);
-                    TryPlaceTorch(level, rng, x, y, propParent, torchPositions);
+                    var wallPrefab = Variant(walls, rng);
+                    if (wallPrefab != null)
+                    {
+                        var wall = Instantiate(wallPrefab, pos, Quaternion.Euler(0f, rng.Next(4) * 90f, 0f), wallParent);
+                        // Стена закрывает пол за собой (дальше от камеры) — кандидат на срез.
+                        if (IsFloor(x + camFwd.x, y) || IsFloor(x, y + camFwd.y) || IsFloor(x + camFwd.x, y + camFwd.y))
+                            RegisterOccluder(wall, pos);
+                    }
+                    TryPlaceOnWall(level, rng, x, y, propParent, placedOnWalls, camFwd, torches, wallDecor, st != null ? st.wallDecorChance : 0f);
                 }
             }
 
             // Колонны в больших обычных комнатах.
-            if (theme.pillar != null)
+            if (pillars.Length > 0)
             {
                 foreach (var r in Rooms)
                 {
                     if (r.type != RoomType.Normal || r.rect.width < 8 || r.rect.height < 8 || rng.NextDouble() > level.pillarChance) continue;
                     int ix = r.rect.xMin + 2, ax = r.rect.xMax - 3, iy = r.rect.yMin + 2, ay = r.rect.yMax - 3;
+                    var prefab = Variant(pillars, rng);
                     foreach (var c in new[] { new Vector2Int(ix, iy), new Vector2Int(ax, iy), new Vector2Int(ix, ay), new Vector2Int(ax, ay) })
-                        Instantiate(theme.pillar, CellToWorld(c.x, c.y), Quaternion.identity, propParent);
+                    {
+                        Vector3 pos = CellToWorld(c.x, c.y);
+                        var pillar = Instantiate(prefab, pos, Quaternion.identity, propParent);
+                        RegisterOccluder(pillar, pos);
+                    }
+                }
+            }
+
+            if (st != null)
+            {
+                PlaceRoomProps(st, rng, propParent);
+                PlaceExitDecor(st, propParent);
+            }
+        }
+
+        private static void RegisterOccluder(GameObject go, Vector3 pos)
+        {
+            var upper = go.transform.Find("Upper");
+            if (upper == null) return;
+            WallCutaway.Register(pos, upper.GetComponentsInChildren<Renderer>());
+        }
+
+        // Факелы и настенный декор — только на гранях, которые видны камере (обращены к ней).
+        private void TryPlaceOnWall(LevelDefinition level, System.Random rng, int x, int y, Transform parent, List<Vector3> placed,
+            Vector2Int camFwd, GameObject[] torches, GameObject[] wallDecor, float decorChance)
+        {
+            bool torch = torches != null && torches.Length > 0 && rng.NextDouble() < level.torchChance;
+            bool decor = !torch && wallDecor != null && wallDecor.Length > 0 && rng.NextDouble() < decorChance;
+            if (!torch && !decor) return;
+
+            foreach (var d in Dirs)
+            {
+                if (!IsFloor(x + d.x, y + d.y)) continue;
+                if (d.x * camFwd.x + d.y * camFwd.y > 0) continue; // грань смотрит от камеры — её не видно
+                Vector3 dir = new Vector3(d.x, 0f, d.y);
+                Vector3 pos = CellToWorld(x, y) + dir * (Tile * 0.5f);
+                float minDist = torch ? 6f : 4f;
+                foreach (var p in placed) if ((p - pos).sqrMagnitude < minDist * minDist) return;
+                placed.Add(pos);
+                var prefab = Variant(torch ? torches : wallDecor, rng);
+                if (prefab == null) return;
+                var go = Instantiate(prefab, pos, Quaternion.LookRotation(dir), parent);
+                if (torch)
+                {
+                    foreach (var l in go.GetComponentsInChildren<Light>())
+                    {
+                        l.color = level.torchColor;
+                        l.intensity = level.torchIntensity;
+                    }
+                }
+                return;
+            }
+        }
+
+        // Декор комнат: мелочь без коллайдеров — где угодно, препятствия — у стен и не у проходов.
+        private void PlaceRoomProps(LevelStyle st, System.Random rng, Transform parent)
+        {
+            var used = new HashSet<Vector2Int>();
+            foreach (var r in Rooms)
+            {
+                // Центр комнаты занят спавном (сундук, торговец, портал) — его не трогаем.
+                var c = r.CenterCell;
+                for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) used.Add(new Vector2Int(c.x + dx, c.y + dy));
+            }
+
+            foreach (var r in Rooms)
+            {
+                int area = r.rect.width * r.rect.height;
+                if (st.floorDecor != null && st.floorDecor.Length > 0)
+                {
+                    int n = Mathf.RoundToInt(area / 16f * st.decorDensity * (0.6f + (float)rng.NextDouble() * 0.8f));
+                    for (int i = 0; i < n; i++)
+                    {
+                        var cell = new Vector2Int(rng.Next(r.rect.xMin, r.rect.xMax), rng.Next(r.rect.yMin, r.rect.yMax));
+                        if (used.Contains(cell)) continue;
+                        used.Add(cell);
+                        Vector3 jitter = new Vector3((float)rng.NextDouble() - 0.5f, 0f, (float)rng.NextDouble() - 0.5f) * Tile * 0.5f;
+                        Instantiate(Variant(st.floorDecor, rng), CellToWorld(cell.x, cell.y) + jitter,
+                            Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), parent);
+                    }
+                }
+
+                if (st.floorObstacles == null || st.floorObstacles.Length == 0) continue;
+                if (r.type == RoomType.Exit || r.type == RoomType.Shop || r.type == RoomType.Start) continue;
+                int m = Mathf.RoundToInt(area / 36f * st.obstacleDensity * (0.5f + (float)rng.NextDouble()));
+                for (int i = 0; i < m; i++)
+                {
+                    // Клетка у края комнаты.
+                    int side = rng.Next(4);
+                    int x = side == 0 ? r.rect.xMin : side == 1 ? r.rect.xMax - 1 : rng.Next(r.rect.xMin + 1, r.rect.xMax - 1);
+                    int y = side == 2 ? r.rect.yMin : side == 3 ? r.rect.yMax - 1 : rng.Next(r.rect.yMin + 1, r.rect.yMax - 1);
+                    var cell = new Vector2Int(x, y);
+                    if (used.Contains(cell) || NearDoorway(r, x, y)) continue;
+                    used.Add(cell);
+                    Vector3 outward = new Vector3(side == 0 ? -1f : side == 1 ? 1f : 0f, 0f, side == 2 ? -1f : side == 3 ? 1f : 0f);
+                    Instantiate(Variant(st.floorObstacles, rng), CellToWorld(x, y) + outward * (Tile * 0.15f),
+                        Quaternion.Euler(0f, rng.Next(4) * 90f + ((float)rng.NextDouble() - 0.5f) * 20f, 0f), parent);
                 }
             }
         }
 
-        private void TryPlaceTorch(LevelDefinition level, System.Random rng, int x, int y, Transform parent, List<Vector3> placed)
+        // Рядом (2 клетки) есть пол за пределами комнаты — значит, тут вход коридора.
+        private bool NearDoorway(Room r, int x, int y)
         {
-            if (theme.torch == null || rng.NextDouble() > level.torchChance) return;
-            Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
-            foreach (var d in dirs)
-            {
-                if (!IsFloor(x + d.x, y + d.y)) continue;
-                Vector3 dir = new Vector3(d.x, 0f, d.y);
-                Vector3 pos = CellToWorld(x, y) + dir * (Tile * 0.5f);
-                foreach (var p in placed) if ((p - pos).sqrMagnitude < 36f) return;
-                placed.Add(pos);
-                var torch = Instantiate(theme.torch, pos, Quaternion.LookRotation(dir), parent);
-                foreach (var l in torch.GetComponentsInChildren<Light>())
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dy = -2; dy <= 2; dy++)
                 {
-                    l.color = level.torchColor;
-                    l.intensity = level.torchIntensity;
+                    int cx = x + dx, cy = y + dy;
+                    if (r.rect.Contains(new Vector2Int(cx, cy))) continue;
+                    if (IsFloor(cx, cy)) return true;
                 }
-                return;
-            }
+            return false;
+        }
+
+        // Трон и т.п. — в самом углу комнаты выхода, за порталом, лицом к комнате.
+        private void PlaceExitDecor(LevelStyle st, Transform parent)
+        {
+            if (st.exitDecor == null || ExitRoom == null) return;
+            var rect = ExitRoom.rect;
+            if (rect.width < 8 || rect.height < 8) return;
+            Vector3 pos = CellToWorld(rect.xMax - 2, rect.yMax - 2) - new Vector3(0.5f, 0f, 0.5f);
+            Instantiate(st.exitDecor, pos, Quaternion.LookRotation(new Vector3(-1f, 0f, -1f)), parent);
         }
 
         private bool HasFloorNeighbour(int x, int y)

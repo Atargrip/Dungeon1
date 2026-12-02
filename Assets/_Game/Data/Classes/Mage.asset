@@ -17,7 +17,7 @@ MonoBehaviour:
     \u0441\u043E \u0432\u0437\u0440\u044B\u0432\u043E\u043C \u043F\u043E \u043E\u0431\u043B\u0430\u0441\u0442\u0438.
     \u0425\u0440\u0443\u043F\u043A\u0438\u0439."
   color: {r: 0.35, g: 0.4, b: 0.95, a: 1}
-  modelPrefab: {fileID: 0}
+  modelPrefab: {fileID: 1883154853553508182, guid: 78ea0b213bfc72e44a3cbe34f23eb65c, type: 3}
   weaponFamily: 2
   startingWeapon: {fileID: 11400000, guid: 72d95db45e4036b48bdc0b507236b70c, type: 2}
   maxHealth: 85

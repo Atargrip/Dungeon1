@@ -34,6 +34,7 @@ MonoBehaviour:
   progressEliteBonus: 0.06
   startMaxEnemyCost: 1
   relicPool: []
+  style: {fileID: 11400000, guid: 4ba25b44db8b6d6488e1237f7be4658e, type: 2}
   ambientColor: {r: 0.32, g: 0.26, b: 0.18, a: 1}
   fogColor: {r: 0.05, g: 0.035, b: 0.02, a: 1}
   fogStart: 38

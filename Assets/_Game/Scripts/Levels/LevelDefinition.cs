@@ -45,6 +45,10 @@ namespace DungeonJam
         [Tooltip("Легендарные вещи героя. Один враг на этаже носит одну из них (оружие — под класс кого-то из игроков) и роняет её")]
         public EquipmentDefinition[] relicPool;
 
+        [Header("Внешний вид")]
+        [Tooltip("Набор тайлов и декора этажа. Пусто — тайлы из DungeonTheme без декора")]
+        public LevelStyle style;
+
         [Header("Атмосфера")]
         public Color ambientColor = new Color(0.22f, 0.22f, 0.3f);
         public Color fogColor = new Color(0.03f, 0.03f, 0.05f);

@@ -36,6 +36,10 @@ namespace DungeonJam
         private StatusEffects status;
         private PlayerController target;
         private Material bodyMat;
+        private Renderer[] visualRenderers;
+        private MaterialPropertyBlock telegraphBlock;
+        private bool telegraphShown;
+        private BlockyAnimator anim;
         private float damageMultiplier = 1f, stateTimer, attackCooldownTimer, retargetTimer, stunTimer;
         private float baseSpeed, eliteSpeedMul = 1f, telegraphK, hitPunch;
         private bool aggro, isSetup;
@@ -47,7 +51,13 @@ namespace DungeonJam
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
             health.team = Team.Enemy;
-            if (bodyRenderer != null) bodyMat = bodyRenderer.material;
+            if (bodyRenderer != null && visual == null) bodyMat = bodyRenderer.material;
+            if (visual != null)
+            {
+                visualRenderers = visual.GetComponentsInChildren<Renderer>(true);
+                anim = visual.GetComponentInChildren<BlockyAnimator>(true);
+            }
+            telegraphBlock = new MaterialPropertyBlock();
             health.Died += OnDied;
             health.Damaged += _ =>
             {
@@ -204,8 +214,10 @@ namespace DungeonJam
                     stateTimer -= dt;
                     telegraphK = 1f - Mathf.Clamp01(stateTimer / Mathf.Max(0.01f, definition.telegraphTime));
                     SetTelegraphColor(telegraphK);
+                    if (anim != null) anim.SetWindup(telegraphK);
                     if (stateTimer <= 0f)
                     {
+                        if (anim != null) anim.Attack(0.3f);
                         PerformAttack();
                         SetState(State.Recover);
                         stateTimer = 0.35f;
@@ -358,13 +370,26 @@ namespace DungeonJam
             {
                 telegraphK = 0f;
                 SetTelegraphColor(0f);
+                if (anim != null) anim.SetWindup(0f);
             }
             if (agent != null && agent.enabled && agent.isOnNavMesh) agent.isStopped = s != State.Chase;
         }
 
+        // Свечение замаха: на всех частях модели через MaterialPropertyBlock (материалы общие, не копируются).
         private void SetTelegraphColor(float k)
         {
             if (bodyMat != null) bodyMat.SetColor(EmissionId, new Color(2.5f, 0.35f, 0.1f) * k);
+            if (visualRenderers == null || telegraphBlock == null) return;
+            if (k <= 0.001f)
+            {
+                if (!telegraphShown) return;
+                telegraphShown = false;
+                foreach (var r in visualRenderers) if (r) r.SetPropertyBlock(null);
+                return;
+            }
+            telegraphShown = true;
+            telegraphBlock.SetColor(EmissionId, new Color(2.5f, 0.35f, 0.1f) * (k * 0.6f));
+            foreach (var r in visualRenderers) if (r) r.SetPropertyBlock(telegraphBlock);
         }
 
         private void OnDied()

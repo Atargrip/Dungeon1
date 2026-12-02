@@ -14,12 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   tileSize: 2
   floorTiles:
-  - {fileID: 5745047022363303389, guid: 92a91c86295a867469c34e927e502502, type: 3}
-  - {fileID: 5745047022363303389, guid: 92a91c86295a867469c34e927e502502, type: 3}
-  - {fileID: 7271509843108584960, guid: eca1d8da34abc3c4fbe9da8ed56c2425, type: 3}
-  wallTile: {fileID: 2209058497712887235, guid: d5acc468d7de1a34182738c750c869a3, type: 3}
-  pillar: {fileID: 7326893041299946685, guid: d0601b829f1915c4e8aefd274c4738bf, type: 3}
-  torch: {fileID: 3184925917802505977, guid: 25dc4837fbf887544ac925bc88b6779f, type: 3}
+  - {fileID: 6907230652396128292, guid: fdebb659d1afb3645900f753660f747c, type: 3}
+  - {fileID: 6907230652396128292, guid: fdebb659d1afb3645900f753660f747c, type: 3}
+  - {fileID: 245345384204598875, guid: 6a9f71d37ba0ee8438bbe5f46aa045a3, type: 3}
+  wallTile: {fileID: 6387515928511644427, guid: d826fa4cb2a5b5a41ba645ff0cbd16f1, type: 3}
+  pillar: {fileID: 1341755168226357966, guid: 80551affb0fda7549a155ffd88e5b051, type: 3}
+  torch: {fileID: 6348480890870396020, guid: ea651645e9fe30149a3f60c1284b9719, type: 3}
   playerPrefab: {fileID: 1279405452925220494, guid: a6567e4e5018eab41908b7f1e308ee3e, type: 3}
   portal: {fileID: 2457063394568211530, guid: b65cdf00c7980014f845c9977010df01, type: 3}
   shopKeeper: {fileID: 4430367261072378495, guid: aff71c1e2c6e3ba479ef32854c470ed3, type: 3}

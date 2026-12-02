@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a13979c9ad9b1643b611b8565d1f504, type: 3}
+  m_Name: Style_Throne
+  m_EditorClassIdentifier: 
+  floorTiles:
+  - {fileID: 5880178015566418942, guid: 00391da7a0407ae42b05f91e0662ac10, type: 3}
+  - {fileID: 7131883662346538760, guid: bb9bfe55d80020946b77a43a06a34747, type: 3}
+  - {fileID: 7485817418657367112, guid: 5c81eb017632a914ab58018f407f75b1, type: 3}
+  wallTiles:
+  - {fileID: 1620342975867850751, guid: c1c9b703c44f97a40957c48c59ad6e23, type: 3}
+  - {fileID: 8286142234141380729, guid: 892b57d30eacfaa40989959cb1ae7ee6, type: 3}
+  - {fileID: 2324805811142775641, guid: 6263bef80b6df8e47ac05333ffab1486, type: 3}
+  pillars:
+  - {fileID: 3570917317982114129, guid: 7b001f2dbb91fab43a26e1c54ced292a, type: 3}
+  - {fileID: 7289274725603502869, guid: e8fd050c3060faa4a940e4d05c625f18, type: 3}
+  torches:
+  - {fileID: 4297836869823125768, guid: 413c46b0706223e43a6d5be11054d6b0, type: 3}
+  - {fileID: 3792931600538524254, guid: 6c93a0c0c2c23d24ebbb65163551ba65, type: 3}
+  - {fileID: 4277017282895602439, guid: f49ba8d77d3f8c841a982bc9c4d39082, type: 3}
+  floorDecor:
+  - {fileID: 6226851543166944672, guid: 13368e2b1d389544486b44ddf8da078f, type: 3}
+  - {fileID: 8890540023356756232, guid: 1d0eec739988d8c4681ac3abee16ec0d, type: 3}
+  - {fileID: 1011394784081247976, guid: bdbdbe58895acd94d886b0dd6d4f5900, type: 3}
+  - {fileID: 3737822620436155106, guid: e11d76a5a3bd99140ba2d977c377bd6b, type: 3}
+  floorObstacles:
+  - {fileID: 8779135197751152177, guid: f2da05ed522de474aa76de18ed424d37, type: 3}
+  - {fileID: 233253477793565138, guid: 04b882b0e01ad7042a0b4b98534ec8c3, type: 3}
+  wallDecor:
+  - {fileID: 4478062230021200650, guid: 6753f4ceaa36fe749abcce7666961464, type: 3}
+  - {fileID: 1452962652564851753, guid: ca6449a828aeba249b0a062fd3bc2b77, type: 3}
+  - {fileID: 4210733980705356443, guid: 50f4910a70867fb49a7341f5357bed28, type: 3}
+  exitDecor: {fileID: 8725682825552624175, guid: aee3611f7757ce14d96b0409a3eaaf55, type: 3}
+  decorDensity: 0.9
+  obstacleDensity: 0.7
+  wallDecorChance: 0.18

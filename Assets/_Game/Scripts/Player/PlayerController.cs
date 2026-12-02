@@ -71,8 +71,17 @@ namespace DungeonJam
 
             if (def.modelPrefab != null && visual != null)
             {
-                Instantiate(def.modelPrefab, visual, false);
+                var model = Instantiate(def.modelPrefab, visual, false);
                 if (bodyRenderer) bodyRenderer.enabled = false;
+                // Оружие — в правую руку модели, чтобы двигалось вместе с ней.
+                var hand = FindDeep(model.transform, "HandR");
+                if (hand != null && weaponAnchor != null)
+                {
+                    weaponAnchor.SetParent(hand, false);
+                    weaponAnchor.localPosition = Vector3.zero;
+                    weaponAnchor.localRotation = Quaternion.identity;
+                }
+                Anim = model.GetComponent<BlockyAnimator>();
             }
             else if (bodyRenderer) bodyRenderer.material.color = def.color;
 
@@ -88,6 +97,16 @@ namespace DungeonJam
             if (Combat) Combat.Init(this, def);
             if (Stats) Stats.Init();
             else Health.SetMax(def.maxHealth, true);
+        }
+
+        /// <summary>Процедурная анимация модели класса (может отсутствовать).</summary>
+        public BlockyAnimator Anim { get; private set; }
+
+        private static Transform FindDeep(Transform root, string boneName)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == boneName) return t;
+            return null;
         }
 
         public void Teleport(Vector3 pos)

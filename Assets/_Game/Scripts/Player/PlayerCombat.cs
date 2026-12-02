@@ -49,14 +49,25 @@ namespace DungeonJam
             if (pc.Input.AbilityPressed && abilityTimer <= 0f)
             {
                 Ability();
+                if (pc.Anim != null) pc.Anim.Attack(def.abilityStyle == AbilityStyle.FireRing ? BlockyAnimator.Style.Slam : AnimStyle(), 0.45f);
                 abilityCooldownTotal = def.abilityCooldown * stats.AbilityCooldownMul;
                 abilityTimer = abilityCooldownTotal;
             }
         }
 
+        private BlockyAnimator.Style AnimStyle()
+        {
+            var w = pc.Equipment != null ? pc.Equipment.Weapon : null;
+            if (w != null && w.def != null)
+                return w.def.family == WeaponFamily.Bow ? BlockyAnimator.Style.Bow
+                    : w.def.family == WeaponFamily.Staff ? BlockyAnimator.Style.Cast : BlockyAnimator.Style.Melee;
+            return stats.AttackStyle == AttackStyle.MeleeArc ? BlockyAnimator.Style.Melee : BlockyAnimator.Style.Cast;
+        }
+
         private void Attack()
         {
             Vector3 f = pc.Facing;
+            if (pc.Anim != null) pc.Anim.Attack(AnimStyle(), Mathf.Clamp(stats.AttackCooldown * 0.8f, 0.18f, 0.4f));
             switch (stats.AttackStyle)
             {
                 case AttackStyle.MeleeArc:

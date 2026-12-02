@@ -32,6 +32,7 @@ namespace DungeonJam
         public event Action Changed;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
         private MeshRenderer[] renderers;
         private MaterialPropertyBlock block;
         private float flashTimer;
@@ -133,6 +134,7 @@ namespace DungeonJam
         {
             if (renderers == null) return;
             block.SetColor(BaseColorId, Color.white);
+            block.SetColor(EmissionId, new Color(0.9f, 0.9f, 0.9f)); // заметно и на текстурных материалах
             foreach (var r in renderers) if (r) r.SetPropertyBlock(block);
             flashTimer = 0.08f;
         }

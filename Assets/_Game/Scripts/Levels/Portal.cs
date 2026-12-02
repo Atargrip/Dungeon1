@@ -16,7 +16,7 @@ namespace DungeonJam
 
         private void Awake()
         {
-            label = WorldText.Create(transform, new Vector3(0f, 3.2f, 0f), "ВЫХОД", new Color(0.6f, 0.9f, 1f), 1.2f);
+            label = WorldText.Create(transform, new Vector3(0f, 4.4f, 0f), "ВЫХОД", new Color(0.6f, 0.9f, 1f), 1.2f);
         }
 
         public void SetOpen(bool open)
