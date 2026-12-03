@@ -3,24 +3,20 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // Спавн золота, предметов и снаряжения.
+    // Спавн золота и зелий.
     public static class Loot
     {
-        /// <summary>Награда за врага. goldMultiplier — элита/«Жадность». minEquipment задаёт гарантированный дроп снаряжения.</summary>
+        /// <summary>Награда за моба: немного золота; зелья — только с сильных (элита, босс, def.strong). Оружия в игре нет.</summary>
         public static void DropFromEnemy(EnemyDefinition def, Vector3 pos, float goldMultiplier = 1f, bool elite = false)
         {
             if (def == null) return;
             SpawnGold(pos, Mathf.RoundToInt(Random.Range(def.goldMin, def.goldMax + 1) * goldMultiplier));
-            if (def.lootTable != null)
+            bool strong = elite || def.isBoss || def.strong;
+            if (strong && def.lootTable != null)
             {
                 var item = def.lootTable.Roll();
                 if (item != null) SpawnItem(pos, item);
             }
-
-            int floor = GameManager.Instance != null ? GameManager.Instance.LevelIndex : 0;
-            if (def.isBoss) SpawnEquipment(pos, RollEquipment(floor, Rarity.Epic));
-            else if (elite) SpawnEquipment(pos, RollEquipment(floor, Rarity.Rare));
-            else if (Random.value < def.equipmentDropChance) SpawnEquipment(pos, RollEquipment(floor, Rarity.Common));
         }
 
         public static void SpawnGold(Vector3 pos, int amount)

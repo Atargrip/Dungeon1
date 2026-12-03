@@ -23,8 +23,14 @@ namespace DungeonJam
         public abstract bool ConfirmPressed { get; }
         public abstract bool BackPressed { get; }
         public abstract int MenuHorizontal { get; }
-        /// <summary>Переключатель в лобби (компаньоны): Tab / Y.</summary>
+        /// <summary>Переключатель (колода карт в мире, смена слота в подготовке боя): Tab / Y.</summary>
         public virtual bool TogglePressed => false;
+        /// <summary>Вертикаль в меню (выбор карты в колоде): -1 вверх, 1 вниз.</summary>
+        public virtual int MenuVertical => 0;
+        /// <summary>Move задан относительно камеры (люди). ИИ задаёт направление прямо в мире (XZ).</summary>
+        public virtual bool CameraRelative => true;
+        /// <summary>Управляет человек (ИИ-героям не нужна привязка к партнёру, подсказки кнопок и т.п.).</summary>
+        public virtual bool IsHuman => true;
 
         public bool IsConnected => Device != null && Device.added;
     }
@@ -111,6 +117,18 @@ namespace DungeonJam
                 if (k == null) return 0;
                 if (k.aKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame) return -1;
                 if (k.dKey.wasPressedThisFrame || k.rightArrowKey.wasPressedThisFrame) return 1;
+                return 0;
+            }
+        }
+
+        public override int MenuVertical
+        {
+            get
+            {
+                var k = Kb;
+                if (k == null) return 0;
+                if (k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) return -1;
+                if (k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) return 1;
                 return 0;
             }
         }
@@ -201,7 +219,35 @@ namespace DungeonJam
         public override bool ConfirmPressed => kb.ConfirmPressed || AnyPad(g => g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame);
         public override bool BackPressed => kb.BackPressed || AnyPad(g => g.buttonEast.wasPressedThisFrame);
         public override bool TogglePressed => kb.TogglePressed || AnyPad(g => g.buttonNorth.wasPressedThisFrame);
-        public override int MenuHorizontal => kb.MenuHorizontal;
+        public override int MenuHorizontal
+        {
+            get
+            {
+                int k = kb.MenuHorizontal;
+                if (k != 0) return k;
+                foreach (var g in Gamepad.all)
+                {
+                    if (g.dpad.left.wasPressedThisFrame || g.leftStick.left.wasPressedThisFrame) return -1;
+                    if (g.dpad.right.wasPressedThisFrame || g.leftStick.right.wasPressedThisFrame) return 1;
+                }
+                return 0;
+            }
+        }
+
+        public override int MenuVertical
+        {
+            get
+            {
+                int k = kb.MenuVertical;
+                if (k != 0) return k;
+                foreach (var g in Gamepad.all)
+                {
+                    if (g.dpad.up.wasPressedThisFrame || g.leftStick.up.wasPressedThisFrame) return -1;
+                    if (g.dpad.down.wasPressedThisFrame || g.leftStick.down.wasPressedThisFrame) return 1;
+                }
+                return 0;
+            }
+        }
     }
 
     public class GamepadInput : PlayerInputSource
@@ -239,6 +285,16 @@ namespace DungeonJam
             {
                 if (pad.dpad.left.wasPressedThisFrame || pad.leftStick.left.wasPressedThisFrame) return -1;
                 if (pad.dpad.right.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame) return 1;
+                return 0;
+            }
+        }
+
+        public override int MenuVertical
+        {
+            get
+            {
+                if (pad.dpad.up.wasPressedThisFrame || pad.leftStick.up.wasPressedThisFrame) return -1;
+                if (pad.dpad.down.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame) return 1;
                 return 0;
             }
         }

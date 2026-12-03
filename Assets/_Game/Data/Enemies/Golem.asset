@@ -28,7 +28,8 @@ MonoBehaviour:
   preferredDistance: 8
   goldMin: 5
   goldMax: 10
-  lootTable: {fileID: 11400000, guid: 6d56e4753442d604385a90ce6d9b0ac5, type: 2}
+  lootTable: {fileID: 11400000, guid: 791aad851409d5a43b98ff51e50830a0, type: 2}
+  strong: 1
   xp: -1
   equipmentDropChance: 0.06
   spawnCost: 4

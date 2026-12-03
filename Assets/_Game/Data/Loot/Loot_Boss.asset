@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   dropChance: 1
   entries:
-  - item: {fileID: 11400000, guid: 325ddc6b8457fee4f8d1895e1ac261a7, type: 2}
+  - item: {fileID: 11400000, guid: c401a8cfa9f4c3644944438ba2025d9a, type: 2}
+    weight: 2
+  - item: {fileID: 11400000, guid: 5777408b39f77bb499dd9eab070a1497, type: 2}
     weight: 1
-  - item: {fileID: 11400000, guid: 701256b926bb7ab49884b14880201073, type: 2}
-    weight: 1
-  - item: {fileID: 11400000, guid: c689e0613b0320f4991331a045dedf84, type: 2}
+  - item: {fileID: 11400000, guid: 34e075c99c54b0b42995f8326a0c1397, type: 2}
     weight: 1

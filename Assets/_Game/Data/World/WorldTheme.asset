@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c571bfb637084e34da702f917f55e1a6, type: 3}
+  m_Name: WorldTheme
+  m_EditorClassIdentifier: 
+  tileSize: 2
+  regions:
+  - name: "\u0414\u0435\u0440\u0435\u0432\u043D\u044F"
+    ground:
+    - {fileID: 6291851691539291874, guid: a345c31cddbc75c4f9a8f81616f46575, type: 3}
+    - {fileID: 5942486976723897431, guid: 6e387a504c7a9ea42b3535ea7fd41b0f, type: 3}
+    tallGrass:
+    - {fileID: 7143894483732453757, guid: ba079afd1f608114f85e1ecec9b063b0, type: 3}
+    trees:
+    - {fileID: 5487034620165073411, guid: 7cd0d9115750ff54caa683f9793c94c7, type: 3}
+    - {fileID: 3705704062397480030, guid: ac498fa0322f2d9409801f899e9109aa, type: 3}
+    rocks:
+    - {fileID: 7965645196476230393, guid: bcbfb5fb00e43194ba415e57205d03e7, type: 3}
+    decor:
+    - {fileID: 6601152805577411626, guid: 54d03a0aa70b9024a8b41f91ae68c0a9, type: 3}
+    - {fileID: 1073741243204439188, guid: 59e1a00399d87834185118372251244e, type: 3}
+    decorChance: 0.06
+  - name: "\u041B\u0443\u0433"
+    ground:
+    - {fileID: 3172035543383911333, guid: f249935c59017a243919356e28c8131e, type: 3}
+    - {fileID: 3495150783654725287, guid: dc4fc670eb771c84fb2fe7786092fdf3, type: 3}
+    - {fileID: 3790652226386107620, guid: 83528c629da4a1a4ab50b68614be71fb, type: 3}
+    tallGrass:
+    - {fileID: 8004874346404690535, guid: 13c31bcbfaeeaef499bd66e03d431c84, type: 3}
+    - {fileID: 542710205536999969, guid: c3d2e36677804f740b4946c6a2728c7f, type: 3}
+    trees:
+    - {fileID: 7441146051585722767, guid: 7973c1ce27efa67429779c5fde2ed517, type: 3}
+    rocks:
+    - {fileID: 1281415211370689849, guid: 3b8e6bbaea2585a4db0f9279d3683830, type: 3}
+    decor:
+    - {fileID: 3617838290336954412, guid: 5e04d0950bf8cb84996e5d956b0ad578, type: 3}
+    - {fileID: 2299934608883650050, guid: 7d9594af07cd78545a42a1c6568b3252, type: 3}
+    decorChance: 0.14
+  - name: "\u041B\u0435\u0441"
+    ground:
+    - {fileID: 503391435272991260, guid: 90c64a7603a550149bc692de6188474c, type: 3}
+    - {fileID: 7846964935528878025, guid: 1e1f4adef97fa504da8a3ebd5f46a002, type: 3}
+    tallGrass:
+    - {fileID: 4836644539521494801, guid: 5fbbb48a96fb1334bb9650cbcd3eada4, type: 3}
+    trees:
+    - {fileID: 4758490304124376831, guid: 064a72416ee506541ae1074206f8e6c9, type: 3}
+    - {fileID: 8023896756171594049, guid: 6a4ba2b0f786ff748ad07ac88ab7e455, type: 3}
+    - {fileID: 2526843821682101651, guid: 7734ce5b6f16909458be6fba38a1cac4, type: 3}
+    rocks:
+    - {fileID: 57624724870516392, guid: d0cb306c2e4f4764da9bfc946994f5a5, type: 3}
+    decor:
+    - {fileID: 4972795207467132544, guid: e403ebd0e5aed454f88f23908d041ace, type: 3}
+    - {fileID: 3568578756877204733, guid: db4a1401d33e7a34c8526175046fb9dc, type: 3}
+    - {fileID: 1073741243204439188, guid: 59e1a00399d87834185118372251244e, type: 3}
+    decorChance: 0.1
+  path: {fileID: 8441558305232585739, guid: 02cc1cdad5278e243b3e51911e0fb9b6, type: 3}
+  water: {fileID: 6435064488357845066, guid: 0e4659b10b1a46e4e9886078f3078889, type: 3}
+  bridge: {fileID: 3382270617297208177, guid: 69c568b512af73f43a2a9b67b5fa6a57, type: 3}
+  houses:
+  - {fileID: 9212842207392222643, guid: 4d7e0a13139768646bb3323be8279d96, type: 3}
+  - {fileID: 374192873539806011, guid: 95c6923090f611b4a918c98154f7be54, type: 3}
+  - {fileID: 5758513725718227813, guid: 71b8ea79172dbec4fa83c6b4b3d89c0d, type: 3}
+  fence: {fileID: 5940237002299469308, guid: f7be18f032c712e4ca386de4dca28821, type: 3}
+  well: {fileID: 5864471434380453916, guid: 125b88ba1759f0f4a96a0b6336f0542e, type: 3}
+  lamp: {fileID: 5651562638910515187, guid: 11ac1a29a413e504488dcce0b73b4bef, type: 3}
+  stall: {fileID: 7887692119718711829, guid: e9ce6009b24b3f44fba313b46c3768f8, type: 3}
+  merchantModel: {fileID: 1922651922755620438, guid: d20a3a135ad8ebf4ca135d9b760e6e29, type: 3}
+  gate: {fileID: 4844538610806372133, guid: dedbf03331482b0478debb503a55ecdb, type: 3}
+  villagerModel: {fileID: 3381953872969298093, guid: 63cff8015ab9e974c8f1f4371544abeb, type: 3}

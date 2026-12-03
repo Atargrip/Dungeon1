@@ -31,7 +31,10 @@ namespace DungeonJam
         [Header("Награда")]
         public int goldMin = 1;
         public int goldMax = 4;
+        [Tooltip("Зелья: роняют только сильные мобы (strong, элита, босс)")]
         public LootTable lootTable;
+        [Tooltip("Сильный моб (голем и т.п.): может уронить зелье")]
+        public bool strong;
         [Tooltip("Опыт за убийство. -1 = авто (макс. здоровье / 6)")]
         public float xp = -1f;
         [Tooltip("Шанс выронить снаряжение (элиты и боссы роняют всегда)")]

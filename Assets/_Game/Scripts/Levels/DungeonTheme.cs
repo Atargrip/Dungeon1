@@ -38,7 +38,17 @@ namespace DungeonJam
         public Material vfxMaterial;
         [Tooltip("Материал частиц (URP Particles/Unlit, HDR-цвет для Bloom)")]
         public Material particleMaterial;
-        [Tooltip("Прозрачный светящийся материал призраков-компаньонов (URP Lit, Transparent)")]
+        [Tooltip("Прозрачный светящийся материал (URP Lit, Transparent): призыв карт, призраки")]
         public Material ghostMaterial;
+
+        [Header("Настолка")]
+        [Tooltip("Стол под доской арены (центр — в центре поля)")]
+        public GameObject arenaTable;
+        [Tooltip("Кубик d20 (бросается перед боем)")]
+        public GameObject dice;
+        [Tooltip("Карта героя в 3D (падает на доску при призыве). Дочерний объект Face красится в цвет класса")]
+        public GameObject cardModel;
+        [Tooltip("Модель ГГ в мире")]
+        public GameObject heroModel;
     }
 }

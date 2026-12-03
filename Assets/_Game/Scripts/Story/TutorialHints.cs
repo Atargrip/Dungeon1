@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace DungeonJam
 {
-    // Онбординг: пошаговое обучение в прологе и одноразовые подсказки «по ситуации» в забеге.
+    // Онбординг: пошаговое обучение в первой партии и одноразовые подсказки «по ситуации» в мире и в бою.
     // Кнопки подбираются под устройства игроков (клавиатура / геймпад / оба).
     public class TutorialHints : MonoBehaviour
     {
@@ -17,11 +17,10 @@ namespace DungeonJam
         private GameObject panel;
         private Text header, body, footer;
         private Image accent;
-        private Coroutine prologueRoutine;
+        private Coroutine tutorialRoutine;
         private readonly Queue<string> queue = new Queue<string>();
         private float hintTimer, pollTimer;
-        private bool prologueActive;
-        private int kills;
+        private bool tutorialActive;
 
         private void Awake()
         {
@@ -29,18 +28,10 @@ namespace DungeonJam
             Build();
         }
 
-        private void Start()
-        {
-            if (GameManager.Instance != null) GameManager.Instance.EnemyKilled += OnEnemyKilled;
-        }
-
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            if (GameManager.Instance != null) GameManager.Instance.EnemyKilled -= OnEnemyKilled;
         }
-
-        private void OnEnemyKilled(EnemyAI e) => kills++;
 
         private void Build()
         {
@@ -91,53 +82,56 @@ namespace DungeonJam
 
         private static string K(string s) => $"<color=#FFD24D><b>{s}</b></color>";
 
-        // ---------------- Обучение в прологе ----------------
-        public void StartPrologue(PlayerController hero)
+        // ---------------- Обучение в первой партии ----------------
+        /// <summary>Пошаговое обучение управлению героем на доске (первая партия).</summary>
+        public void StartBattleTutorial(PlayerController hero)
         {
-            StopPrologue();
-            prologueActive = true;
-            prologueRoutine = StartCoroutine(PrologueRoutine(hero));
+            StopBattleTutorial();
+            if (hero == null || Seen.Contains("battle-tutorial")) return;
+            Seen.Add("battle-tutorial");
+            tutorialActive = true;
+            tutorialRoutine = StartCoroutine(BattleTutorial(hero));
         }
 
-        public void StopPrologue()
+        public void StopBattleTutorial()
         {
-            prologueActive = false;
-            if (prologueRoutine != null) StopCoroutine(prologueRoutine);
-            prologueRoutine = null;
+            tutorialActive = false;
+            if (tutorialRoutine != null) StopCoroutine(tutorialRoutine);
+            tutorialRoutine = null;
             panel.SetActive(false);
         }
 
-        private IEnumerator PrologueRoutine(PlayerController hero)
+        private IEnumerator BattleTutorial(PlayerController hero)
         {
             Vector3 start = hero.transform.position;
             bool moved = false, ability = false, dashed = false;
-            int killsAtStart = kills;
             float attackHeld = 0f;
 
             System.Func<bool>[] done =
             {
                 () => moved,
-                () => kills > killsAtStart || attackHeld > 1.2f,
+                () => attackHeld > 0.8f,
                 () => ability,
                 () => dashed
             };
             System.Func<string>[] text =
             {
-                () => $"{K(Keys("WASD", "Левый стик"))} — движение",
-                () => $"{K(Keys("Мышь", "Правый стик"))} — прицел\n{K(Keys("ЛКМ", "RT / X"))} — атака. Сразите скелета",
-                () => $"{K(Keys("ПКМ / Q", "RB / Y"))} — умение",
+                () => $"{K(Keys("WASD", "Левый стик"))} — движение по доске",
+                () => $"{K(Keys("Мышь", "Правый стик"))} — прицел\n{K(Keys("ЛКМ", "RT / X"))} — атака",
+                () => $"{K(Keys("ПКМ / Q", "RB / Y"))} — умение карты",
                 () => $"{K(Keys("Пробел / Shift", "A / LT"))} — рывок\nВо время рывка вы неуязвимы"
             };
 
             for (int step = 0; step < done.Length; step++)
             {
-                Show($"ОБУЧЕНИЕ  {step + 1} / {done.Length}", text[step](), "удерживайте Esc / B — пропустить пролог", new Color(1f, 0.75f, 0.3f));
+                Show($"ОБУЧЕНИЕ  {step + 1} / {done.Length}", text[step](), "второй герой воюет сам (ИИ) или со второго контроллера", new Color(1f, 0.75f, 0.3f));
                 while (!done[step]())
                 {
                     var gm = GameManager.Instance;
-                    if (gm != null && gm.State == GameState.Playing && hero != null)
+                    if (hero == null || gm == null || gm.State == GameState.BattleEnd || gm.State == GameState.Overworld) { StopBattleTutorial(); yield break; }
+                    if (gm.State == GameState.Playing)
                     {
-                        if ((hero.transform.position - start).sqrMagnitude > 16f) moved = true;
+                        if ((hero.transform.position - start).sqrMagnitude > 9f) moved = true;
                         if (hero.Combat != null && hero.Combat.AbilityReady < 0.98f) ability = true;
                         if (hero.IsDashing) dashed = true;
                         if (hero.Input != null && hero.Input.AttackHeld) attackHeld += Time.deltaTime;
@@ -150,8 +144,11 @@ namespace DungeonJam
                 AudioManager.Play(SoundId.TutorialTick);
                 yield return new WaitForSeconds(0.7f);
             }
-            Show("ЦЕЛЬ", "Повелитель склепа ждёт в тронном зале.\nПокажите ему, кто здесь легенда.", "удерживайте Esc / B — пропустить пролог", new Color(1f, 0.4f, 0.3f));
-            prologueRoutine = null;
+            Show("ЦЕЛЬ", "Побейте все карты соперника.\nВыбывшая карта переворачивается — после партии она снова цела.", "", new Color(1f, 0.4f, 0.3f));
+            yield return new WaitForSeconds(5f);
+            panel.SetActive(false);
+            tutorialActive = false;
+            tutorialRoutine = null;
         }
 
         private static string StripColor(string s) =>
@@ -178,55 +175,56 @@ namespace DungeonJam
         private void Update()
         {
             var gm = GameManager.Instance;
-            if (gm == null || prologueActive || gm.InPrologue) return;
+            if (gm == null || tutorialActive) return;
+            bool canShow = gm.State == GameState.Overworld || gm.State == GameState.Playing;
 
             if (hintTimer > 0f)
             {
                 hintTimer -= Time.unscaledDeltaTime;
-                if (hintTimer <= 0f) panel.SetActive(false);
+                if (hintTimer <= 0f || !canShow) { panel.SetActive(false); hintTimer = 0f; }
             }
-            else if (queue.Count > 0 && gm.State == GameState.Playing)
+            else if (queue.Count > 0 && canShow)
             {
                 Show("ПОДСКАЗКА", queue.Dequeue(), "", new Color(0.45f, 0.75f, 1f));
                 hintTimer = 6.5f;
                 AudioManager.Play(SoundId.TutorialTick, 0.6f);
             }
 
-            if (gm.State != GameState.Playing) return;
+            if (!canShow) return;
             pollTimer -= Time.deltaTime;
             if (pollTimer > 0f) return;
-            pollTimer = 0.3f;
+            pollTimer = 0.4f;
             Poll(gm);
         }
 
         private void Poll(GameManager gm)
         {
-            ShowOnce("goal", "Поднимайтесь наверх: зачистите этаж и найдите портал.\nЗолото и опыт — общие на всю команду.");
+            if (gm.State == GameState.Overworld)
+            {
+                if (!gm.IntroDone) return;
+                ShowOnce("goal", $"Гуляйте по деревне. Игроки с {K("!")} сами вызовут вас на партию,\nк остальным подойдите и нажмите {K(Keys("E", "X"))}.");
+                foreach (var c in gm.Deck)
+                    if (c.unspent > 0)
+                    {
+                        ShowOnce("points", $"У карты есть очки прокачки! {K(Keys("Tab", "Y"))} — колода, там их можно вложить.");
+                        break;
+                    }
+                if (VillageShop.Current == null)
+                    foreach (var shop in FindObjectsByType<VillageShop>(FindObjectsSortMode.None))
+                        if (gm.Hero != null && (gm.Hero.transform.position - shop.transform.position).sqrMagnitude < 49f)
+                            ShowOnce("shop", $"Лавка: зелья и новые карты героев. {K(Keys("E", "X"))} — торговать.");
+                return;
+            }
+            // В бою.
             foreach (var p in gm.Players)
             {
-                if (p == null) continue;
-                if (p.IsDowned && gm.Players.Count > 1)
-                    ShowOnce("revive", $"Союзник повержен! Встаньте рядом и удерживайте {K(Keys("E", "B"))}, чтобы поднять.");
-                if (p.IsDowned) continue;
-
-                if (EquipmentPickup.Nearest(p, 3.5f) != null)
-                    ShowOnce("equip", $"Снаряжение: {K(Keys("E", "B"))} — надеть.\nНад предметом видно сравнение с текущим.");
-
-                var inv = p.Inventory;
-                if (inv != null)
-                    for (int i = 0; i < Inventory.SlotCount; i++)
-                        if (!inv.Slots[i].IsEmpty)
-                        {
-                            ShowOnce("item", $"{K(Keys("F", "LB"))} — использовать предмет,\n{K(Keys("1–4 / колесо", "D-pad"))} — выбрать слот.");
-                            break;
-                        }
-            }
-            if (gm.ExitPortal != null && gm.ExitPortal.IsOpen)
-                ShowOnce("portal", "Портал открыт — встаньте в него, чтобы подняться на этаж выше.");
-            foreach (var shop in FindObjectsByType<ShopKeeper>(FindObjectsSortMode.None))
-            {
-                if (!gm.TryGetPlayersCenter(null, out var c) || (c - shop.transform.position).sqrMagnitude > 64f) continue;
-                ShowOnce("shop", $"Лавка: подойдите к товару и нажмите {K(Keys("E", "B"))}.\nЗолото у команды общее.");
+                if (p == null || p.IsDowned || p.Inventory == null) continue;
+                for (int i = 0; i < Inventory.SlotCount; i++)
+                    if (!p.Inventory.Slots[i].IsEmpty)
+                    {
+                        ShowOnce("item", $"{K(Keys("F", "LB"))} — выпить зелье из сумки,\n{K(Keys("1–4 / колесо", "D-pad"))} — выбрать слот.");
+                        return;
+                    }
             }
         }
     }

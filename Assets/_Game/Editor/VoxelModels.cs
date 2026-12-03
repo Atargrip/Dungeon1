@@ -11,7 +11,7 @@ namespace DungeonJam.EditorTools
 {
     // Блочные модели игры: палитра пиксельных материалов, герои, враги, оружие, тайлы, декор и объекты уровня.
     // Оригинальный дизайн по референсам пользователя; всё строится кодом из коробок (VoxelKit).
-    public static class VoxelModels
+    public static partial class VoxelModels
     {
         public const string PrefabDir = "Assets/_Game/Prefabs";
 

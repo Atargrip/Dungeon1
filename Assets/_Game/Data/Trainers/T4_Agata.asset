@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9717688f484cdd343bc0f9d57bc03353, type: 3}
+  m_Name: T4_Agata
+  m_EditorClassIdentifier: 
+  displayName: "\u0422\u0440\u0430\u0432\u043D\u0438\u0446\u0430 \u0410\u0433\u0430\u0442\u0430"
+  title: 
+  color: {r: 0.5, g: 0.85, b: 0.5, a: 1}
+  modelPrefab: {fileID: 2439768174386489513, guid: 6f2bff5ff57cea84085fd198a1b6a957, type: 3}
+  voicePitch: 1.1
+  region: 1
+  requires: []
+  heroes:
+  - hero: {fileID: 11400000, guid: 57a145a7c83082341983288cf2a27876, type: 2}
+    level: 5
+    dmg: 0
+    spd: 0
+    hp: 0
+  - hero: {fileID: 11400000, guid: 47ef43fb3bba0ca40a78135830d93ebb, type: 2}
+    level: 4
+    dmg: 0
+    spd: 0
+    hp: 0
+  mobs:
+  - enemy: {fileID: 11400000, guid: 1c88601b3a022e34f989e54fc8898b7e, type: 2}
+    count: 2
+    elite: 0
+    healthMul: 1
+    damageMul: 1
+  aiSkill: 0.55
+  arena: {fileID: 11400000, guid: 27a3ef70af1b101489a69f168ef3c930, type: 2}
+  rewardGold: 50
+  rewardXp: 140
+  isRegionBoss: 0
+  bossChoices: []
+  challengeOnSight: 1
+  sightRange: 6
+  challengeLines:
+  - "\u041C\u043E\u0438 \u0442\u0440\u0430\u0432\u044B \u043B\u0435\u0447\u0430\u0442,
+    \u0430 \u043C\u043E\u044F \u0416\u0440\u0438\u0446\u0430 \u2014 \u0442\u0435\u043C
+    \u0431\u043E\u043B\u0435\u0435. \u0421\u044B\u0433\u0440\u0430\u0435\u043C, \u044E\u043D\u043E\u0448\u0430?"
+  playerLostLines:
+  - "\u0421\u0438\u043D\u044F\u043A\u0438 \u0437\u0430\u0436\u0438\u0432\u0443\u0442.
+    \u0418\u0434\u0438 \u0442\u0440\u0435\u043D\u0438\u0440\u0443\u0439\u0441\u044F
+    \u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0439\u0441\u044F."
+  playerWonLines:
+  - "\u041E\u0445! \u0414\u0430\u0436\u0435 \u0416\u0440\u0438\u0446\u0430 \u043D\u0435
+    \u0443\u0441\u043F\u0435\u043B\u0430. \u041C\u043E\u043B\u043E\u0434\u0435\u0446."
+  afterLines:
+  - "\u041F\u0440\u043E\u0442\u0438\u0432 \u0416\u0440\u0438\u0446\u044B \u0431\u0435\u0439
+    \u0442\u043E\u0433\u043E, \u043A\u043E\u0433\u043E \u043E\u043D\u0430 \u043B\u0435\u0447\u0438\u0442,
+    \u2014 \u0442\u0430\u043A \u0431\u044B\u0441\u0442\u0440\u0435\u0435."

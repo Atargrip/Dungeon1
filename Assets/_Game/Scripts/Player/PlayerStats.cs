@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // Итоговые характеристики игрока = класс + оружие + броня + руны + дары + уровень.
+    // Итоговые характеристики героя = класс + уровень и очки карты (HeroCard) + бросок кубика стороны (BattleModifiers).
     // Пересчитывается при любом изменении источника (Recalculate). Весь боевой код читает статы отсюда.
     [RequireComponent(typeof(Health))]
     public class PlayerStats : MonoBehaviour
@@ -44,19 +44,25 @@ namespace DungeonJam
         public float AbilityCooldownMul { get; private set; } = 1f;
         public float GoldFind { get; private set; }
 
+        /// <summary>Временный множитель урона (Песнь барда).</summary>
+        public float BuffDamageMul => buffTimer > 0f ? buffMul : 1f;
+
         private PlayerController pc;
         private Health health;
-        private Equipment equipment;
-        private PlayerProgression progression;
         private bool secondWindUsed;
+        private float buffMul = 1f, buffTimer;
 
         private void Awake()
         {
             pc = GetComponent<PlayerController>();
             health = GetComponent<Health>();
-            equipment = GetComponent<Equipment>();
-            progression = GetComponent<PlayerProgression>();
             health.Damaged += OnDamaged;
+        }
+
+        public void AddDamageBuff(float multiplier, float duration)
+        {
+            buffMul = Mathf.Max(buffMul > 1f && buffTimer > 0f ? buffMul : 1f, multiplier);
+            buffTimer = Mathf.Max(buffTimer, duration);
         }
 
         /// <summary>Первичный расчёт при спавне — с полным здоровьем.</summary>
@@ -114,64 +120,38 @@ namespace DungeonJam
             var cls = pc.ClassDef;
             Array.Copy(permanent, total, StatCount);
 
-            var weapon = equipment != null ? equipment.Weapon : null;
-            var armor = equipment != null ? equipment.Armor : null;
-            if (weapon != null) foreach (var a in weapon.affixes) total[(int)a.stat] += a.value;
-            if (armor != null) foreach (var a in armor.affixes) total[(int)a.stat] += a.value;
-            int level = progression != null ? progression.Level : 1;
+            // Оружия нет: атака целиком задаётся классом карты, сила — уровнем и очками карты, бонусом/штрафом кубика стороны.
+            var card = pc.Card;
+            var mods = BattleModifiers.For(health.team);
+            AttackStyle = cls.attackStyle;
+            ProjectilePrefab = cls.projectilePrefab;
+            Element = DamageElement.Physical;
+            ProjectileSpeed = cls.projectileSpeed;
+            float cardDamage = card != null ? card.DamageMul : 1f;
+            float cardAtkSpeed = card != null ? card.AttackSpeedMul : 1f;
+            float cardMove = card != null ? card.MoveMul : 1f;
+            float cardHealth = card != null ? card.HealthMul : 1f;
 
-            float weaponDamage, cooldown, range, arc, explosion;
-            int pierce;
-            if (weapon != null)
-            {
-                var d = weapon.def;
-                AttackStyle = d.attackStyle;
-                ProjectilePrefab = d.projectilePrefab != null ? d.projectilePrefab : cls.projectilePrefab;
-                Element = d.element;
-                weaponDamage = weapon.Damage;
-                cooldown = d.cooldown;
-                range = d.range;
-                arc = d.arc;
-                ProjectileSpeed = d.projectileSpeed;
-                explosion = d.explosionRadius;
-                pierce = d.pierce;
-                total[(int)StatType.StunOnHit] += d.stun;
-                total[(int)StatType.CritChance] += d.critBonus;
-                total[(int)StatType.BurnDps] += d.burnDps * weapon.StatMul * weapon.LevelMul;
-                total[(int)StatType.SlowOnHit] += d.slow;
-            }
-            else
-            {
-                AttackStyle = cls.attackStyle;
-                ProjectilePrefab = cls.projectilePrefab;
-                Element = DamageElement.Physical;
-                weaponDamage = cls.attackDamage;
-                cooldown = cls.attackCooldown;
-                range = cls.attackRange;
-                arc = cls.attackArc;
-                ProjectileSpeed = cls.projectileSpeed;
-                explosion = cls.explosionRadius;
-                pierce = 0;
-            }
-
-            Damage = weaponDamage * (1f + total[(int)StatType.Damage] + 0.08f * (level - 1));
-            AttackCooldown = cooldown / Mathf.Max(0.2f, 1f + total[(int)StatType.AttackSpeed]);
+            Damage = cls.attackDamage * cardDamage * (1f + total[(int)StatType.Damage]);
+            AttackCooldown = cls.attackCooldown / Mathf.Max(0.2f, cardAtkSpeed * mods.attackSpeedMul + total[(int)StatType.AttackSpeed]);
+            float range = cls.attackRange, arc = cls.attackArc, explosion = cls.explosionRadius;
+            int pierce = 0;
             Range = range * (1f + total[(int)StatType.RangeBonus]);
             Arc = Mathf.Min(360f, arc + total[(int)StatType.ArcBonus]);
             float explosionBase = explosion + total[(int)StatType.ExplosionFlat];
             ExplosionRadius = explosionBase > 0f ? explosionBase * (1f + total[(int)StatType.ExplosionRadius]) : 0f;
             ExtraProjectiles = Mathf.RoundToInt(total[(int)StatType.ExtraProjectiles]);
             Pierce = pierce + Mathf.RoundToInt(total[(int)StatType.Pierce]);
-            CritChance = Mathf.Clamp01(0.05f + total[(int)StatType.CritChance]);
+            CritChance = Mathf.Clamp01(0.05f + total[(int)StatType.CritChance] + mods.critBonus);
             CritMultiplier = 1.75f + total[(int)StatType.CritDamage];
             Lifesteal = total[(int)StatType.Lifesteal];
             BurnDps = total[(int)StatType.BurnDps];
             SlowOnHit = Mathf.Clamp(total[(int)StatType.SlowOnHit], 0f, 0.8f);
             StunOnHit = total[(int)StatType.StunOnHit];
 
-            Armor = Mathf.Clamp((armor != null ? armor.ArmorValue : 0f) + total[(int)StatType.Armor], 0f, 0.7f);
-            MaxHealth = cls.maxHealth + (armor != null ? armor.BonusHealth : 0f) + total[(int)StatType.MaxHealth] + 10f * (level - 1);
-            MoveSpeed = cls.moveSpeed * (armor != null ? armor.def.moveSpeedMultiplier : 1f) * (1f + total[(int)StatType.MoveSpeed]);
+            Armor = Mathf.Clamp(total[(int)StatType.Armor], 0f, 0.7f);
+            MaxHealth = cls.maxHealth * cardHealth + total[(int)StatType.MaxHealth];
+            MoveSpeed = cls.moveSpeed * cardMove * mods.moveSpeedMul * (1f + total[(int)StatType.MoveSpeed]);
             HealthRegen = total[(int)StatType.HealthRegen];
             Thorns = total[(int)StatType.Thorns];
             AbilityCooldownMul = Mathf.Max(0.3f, 1f - total[(int)StatType.AbilityCooldown]);
@@ -244,6 +224,7 @@ namespace DungeonJam
 
         private void Update()
         {
+            if (buffTimer > 0f) buffTimer -= Time.deltaTime;
             if (HealthRegen <= 0f || health.IsDead || health.Current >= health.Max) return;
             var gm = GameManager.Instance;
             if (gm == null || gm.State != GameState.Playing) return;

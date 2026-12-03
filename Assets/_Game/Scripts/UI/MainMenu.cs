@@ -7,12 +7,12 @@ using UnityEngine.UI;
 
 namespace DungeonJam
 {
-    // Главное меню (строится кодом): Играть / Выход. Enter или A — сразу в игру.
+    // Главное меню (строится кодом): Продолжить (если есть сохранение) / Новая игра / Выход.
     public class MainMenu : MonoBehaviour
     {
-        public string gameScene = "Dungeon";
-        public string title = "ПОДЗЕМЕЛЬЕ";
-        public string subtitle = "Расколотый герой · изометрический dungeon-crawler · локальный кооп до 4 игроков";
+        public string gameScene = "World";
+        public string title = "НАСЛЕДИЕ ОТЦА";
+        public string subtitle = "Настольная игра с картами героев · деревня, луг и лес · второй игрок в бою — на втором контроллере";
 
         private void Start()
         {
@@ -39,27 +39,31 @@ namespace DungeonJam
             var s = HUD.Txt("Subtitle", root, subtitle, 30, TextAnchor.MiddleCenter, new Color(0.85f, 0.8f, 0.75f));
             HUD.Place(s.rectTransform, new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(1600f, 50f));
 
-            var play = MakeButton(root, "Играть", new Vector2(0f, -40f), Play);
-            float y = -140f;
-            if (GameManager.PrologueSeen)
+            float y = -40f;
+            Button first = null;
+            if (SaveSystem.Exists)
             {
-                MakeButton(root, "Смотреть пролог", new Vector2(0f, y), PlayPrologue);
+                first = MakeButton(root, "Продолжить", new Vector2(0f, y), Continue);
                 y -= 100f;
             }
+            var fresh = MakeButton(root, "Новая игра", new Vector2(0f, y), NewGame);
+            first ??= fresh;
+            y -= 100f;
             MakeButton(root, "Выход", new Vector2(0f, y), Quit);
+            var play = first;
             AudioManager.PlayMusic(SoundId.MusicMenu);
             EventSystem.current?.SetSelectedGameObject(play.gameObject);
 
-            var hint = HUD.Txt("Hint", root, "Enter / A — начать", 22, TextAnchor.MiddleCenter, new Color(0.6f, 0.6f, 0.65f));
+            var hint = HUD.Txt("Hint", root, "Enter / A — выбрать", 22, TextAnchor.MiddleCenter, new Color(0.6f, 0.6f, 0.65f));
             HUD.Place(hint.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(800f, 40f));
         }
 
         private void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.enterKey.wasPressedThisFrame) Play();
+            if (kb != null && kb.enterKey.wasPressedThisFrame && EventSystem.current?.currentSelectedGameObject == null) DefaultAction();
             foreach (var pad in Gamepad.all)
-                if (pad.startButton.wasPressedThisFrame) Play();
+                if (pad.startButton.wasPressedThisFrame) DefaultAction();
         }
 
         private static Button MakeButton(Transform parent, string label, Vector2 pos, UnityEngine.Events.UnityAction onClick)
@@ -82,18 +86,31 @@ namespace DungeonJam
 
         private bool loading;
 
-        private void Play()
+        private void DefaultAction()
+        {
+            if (SaveSystem.Exists) Continue();
+            else NewGame();
+        }
+
+        private void Continue()
+        {
+            GameManager.ContinueRequested = true;
+            Load();
+        }
+
+        private void NewGame()
+        {
+            SaveSystem.Delete();
+            GameManager.ContinueRequested = false;
+            Load();
+        }
+
+        private void Load()
         {
             if (loading) return;
             loading = true;
             AudioManager.Play(SoundId.UiConfirm);
             SceneManager.LoadScene(gameScene);
-        }
-
-        private void PlayPrologue()
-        {
-            GameManager.PrologueSeen = false;
-            Play();
         }
 
         private void Quit()

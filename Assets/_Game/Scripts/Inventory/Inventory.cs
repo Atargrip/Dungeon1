@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // Малый инвентарь: 4 слота расходников (стак до maxStack) + список пассивных усилений.
+    // Сумка зелий: 4 слота расходников (стак до maxStack), общая для героев игрока + пассивные усиления.
     public class Inventory : MonoBehaviour
     {
         public const int SlotCount = 4;
@@ -18,7 +18,11 @@ namespace DungeonJam
             public bool IsEmpty => item == null || count <= 0;
         }
 
-        public readonly Slot[] Slots = { new Slot(), new Slot(), new Slot(), new Slot() };
+        /// <summary>Общая сумка зелий ГГ (GameManager.Bag): ей пользуются оба героя игрока в бою.</summary>
+        public Slot[] Slots => GameManager.Instance != null ? GameManager.Instance.Bag : own;
+        private readonly Slot[] own = NewSlots();
+
+        public static Slot[] NewSlots() => new[] { new Slot(), new Slot(), new Slot(), new Slot() };
         public readonly List<ItemDefinition> Passives = new List<ItemDefinition>();
         public int Selected { get; private set; }
         public event Action Changed;
@@ -102,7 +106,7 @@ namespace DungeonJam
                     StartCoroutine(ShieldRoutine(item));
                     return true;
                 case ItemEffect.Bomb:
-                    CombatUtil.AreaDamage(pos, 4.5f, item.value, Team.Player, gameObject, default, 360f, 1f, 2f);
+                    CombatUtil.AreaDamage(pos, 4.5f, item.value, pc.Team, gameObject, default, 360f, 1f, 2f);
                     VFX.Burst(pos + Vector3.up, 0.5f, 4.5f, new Color(4f, 1.5f, 0.3f), 0.4f);
                     return true;
                 default:

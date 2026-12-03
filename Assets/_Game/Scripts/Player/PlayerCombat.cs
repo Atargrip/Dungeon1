@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // Основная атака (по оружию из PlayerStats) и умение класса. Дары: доп. снаряды, ударная волна, удар рывком.
+    // Основная атака и умение героя-карты. Сторона (команда) берётся из Health — один и тот же код
+    // работает и для героев игрока, и для героев NPC.
     public class PlayerCombat : MonoBehaviour
     {
         [Tooltip("Снаряд ударной волны (дар Воина). Если пусто — берётся из темы.")]
@@ -20,12 +21,17 @@ namespace DungeonJam
         private int swingCount;
 
         private Vector3 Origin => transform.position + Vector3.up;
+        private Team MyTeam => pc != null ? pc.Team : Team.Player;
+        private float Dmg => stats.Damage * stats.BuffDamageMul;
 
         public void Init(PlayerController owner, ClassDefinition definition)
         {
             pc = owner;
             def = definition;
             stats = GetComponent<PlayerStats>();
+            // Первое умение — не сразу: у всех героев небольшая задержка в начале боя.
+            abilityCooldownTotal = def.abilityCooldown;
+            abilityTimer = def.abilityCooldown * 0.4f;
         }
 
         private void Update()
@@ -48,20 +54,37 @@ namespace DungeonJam
 
             if (pc.Input.AbilityPressed && abilityTimer <= 0f)
             {
-                Ability();
-                if (pc.Anim != null) pc.Anim.Attack(def.abilityStyle == AbilityStyle.FireRing ? BlockyAnimator.Style.Slam : AnimStyle(), 0.45f);
-                abilityCooldownTotal = def.abilityCooldown * stats.AbilityCooldownMul;
-                abilityTimer = abilityCooldownTotal;
+                if (Ability())
+                {
+                    if (pc.Anim != null) pc.Anim.Attack(AbilityAnim(), 0.45f);
+                    abilityCooldownTotal = def.abilityCooldown * stats.AbilityCooldownMul;
+                    abilityTimer = abilityCooldownTotal;
+                }
             }
         }
 
         private BlockyAnimator.Style AnimStyle()
         {
-            var w = pc.Equipment != null ? pc.Equipment.Weapon : null;
-            if (w != null && w.def != null)
-                return w.def.family == WeaponFamily.Bow ? BlockyAnimator.Style.Bow
-                    : w.def.family == WeaponFamily.Staff ? BlockyAnimator.Style.Cast : BlockyAnimator.Style.Melee;
-            return stats.AttackStyle == AttackStyle.MeleeArc ? BlockyAnimator.Style.Melee : BlockyAnimator.Style.Cast;
+            switch (stats.AttackStyle)
+            {
+                case AttackStyle.MeleeArc: return BlockyAnimator.Style.Melee;
+                case AttackStyle.Projectile: return def.weaponFamily == WeaponFamily.Bow ? BlockyAnimator.Style.Bow : BlockyAnimator.Style.Cast;
+                default: return BlockyAnimator.Style.Cast;
+            }
+        }
+
+        private BlockyAnimator.Style AbilityAnim()
+        {
+            switch (def.abilityStyle)
+            {
+                case AbilityStyle.FireRing:
+                case AbilityStyle.Roots:
+                case AbilityStyle.HolyShield: return BlockyAnimator.Style.Slam;
+                case AbilityStyle.HealAlly:
+                case AbilityStyle.RaiseDead:
+                case AbilityStyle.Song: return BlockyAnimator.Style.Cast;
+                default: return AnimStyle();
+            }
         }
 
         private void Attack()
@@ -71,16 +94,17 @@ namespace DungeonJam
             switch (stats.AttackStyle)
             {
                 case AttackStyle.MeleeArc:
-                    CombatUtil.AreaDamage(transform.position, stats.Range, stats.Damage, Team.Player, gameObject, f, stats.Arc,
+                    CombatUtil.AreaDamage(transform.position, stats.Range, Dmg, MyTeam, gameObject, f, stats.Arc,
                         0f, 0.6f, stats);
                     VFX.Slash(transform.position + Vector3.up * 0.9f, f, stats.Range, def.abilityColor * 0.6f);
-                    AudioManager.PlayAt(SoundId.Swing, transform.position);
+                    AudioManager.PlayAt(SoundId.Swing, transform.position, pc.Input.IsHuman ? 1f : 0.7f);
                     swingCount++;
                     if (stats.PerkStacks(PerkEffect.Shockwave) > 0 && swingCount % 3 == 0) FireShockwave(f);
                     break;
                 default:
                     FireVolley(f, 1f);
-                    AudioManager.PlayAt(stats.AttackStyle == AttackStyle.ExplosiveProjectile ? SoundId.Fireball : SoundId.Shoot, transform.position);
+                    AudioManager.PlayAt(stats.AttackStyle == AttackStyle.ExplosiveProjectile ? SoundId.Fireball : SoundId.Shoot,
+                        transform.position, pc.Input.IsHuman ? 1f : 0.7f);
                     break;
             }
         }
@@ -102,7 +126,7 @@ namespace DungeonJam
             var prefab = stats.ProjectilePrefab;
             if (prefab == null) return;
             var p = Instantiate(prefab, Origin + dir * 0.6f, Quaternion.LookRotation(dir));
-            p.Launch(dir, stats.ProjectileSpeed, stats.Damage * damageMul, Team.Player, gameObject,
+            p.Launch(dir, stats.ProjectileSpeed, Dmg * damageMul, MyTeam, gameObject,
                 stats.ExplosionRadius, 3f, stats, stats.Pierce);
         }
 
@@ -113,32 +137,178 @@ namespace DungeonJam
             if (prefab == null && gm != null && gm.theme != null) prefab = gm.theme.shockwaveProjectile;
             if (prefab == null) return;
             var p = Instantiate(prefab, transform.position + Vector3.up * 0.6f + dir, Quaternion.LookRotation(dir));
-            p.Launch(dir, 16f, stats.Damage * stats.PerkValue(PerkEffect.Shockwave), Team.Player, gameObject, 0f, 0.7f, stats, 99);
+            p.Launch(dir, 16f, Dmg * stats.PerkValue(PerkEffect.Shockwave), MyTeam, gameObject, 0f, 0.7f, stats, 99);
         }
 
-        private void Ability()
+        /// <returns>false — умение не сработало (нечего лечить и т.п.), перезарядка не тратится.</returns>
+        private bool Ability()
         {
             Vector3 f = pc.Facing;
-            float dmg = stats.Damage * def.abilityDamageMultiplier;
-            var sound = def.abilityStyle == AbilityStyle.DashStrike ? SoundId.AbilityWarrior
-                : def.abilityStyle == AbilityStyle.ArrowFan ? SoundId.AbilityArcher : SoundId.AbilityMage;
-            AudioManager.PlayAt(sound, transform.position);
+            float dmg = Dmg * def.abilityDamageMultiplier;
             switch (def.abilityStyle)
             {
                 case AbilityStyle.DashStrike:
+                    AudioManager.PlayAt(SoundId.AbilityWarrior, transform.position);
                     pc.Dash(f, 22f, 0.22f);
                     StartCoroutine(DelayedSlam(0.22f, dmg, def.abilityRadius, 1.5f));
-                    break;
+                    return true;
                 case AbilityStyle.ArrowFan:
+                    AudioManager.PlayAt(SoundId.AbilityArcher, transform.position);
                     FireVolley(f, def.abilityDamageMultiplier, 4);
-                    break;
+                    return true;
                 case AbilityStyle.FireRing:
-                    CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, Team.Player, gameObject, default, 360f,
+                    AudioManager.PlayAt(SoundId.AbilityMage, transform.position);
+                    CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f,
                         0.5f, 2.5f, stats, DamageElement.Fire);
                     VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.45f);
                     Juice.Shake(0.2f, 0.15f);
-                    break;
+                    return true;
+                case AbilityStyle.ShadowStep: return ShadowStep(dmg);
+                case AbilityStyle.HealAlly: return HealAlly(dmg);
+                case AbilityStyle.RaiseDead: return RaiseDead();
+                case AbilityStyle.HolyShield: return HolyShield(dmg);
+                case AbilityStyle.Roots: return Roots(dmg);
+                case AbilityStyle.Song: return Song();
             }
+            return false;
+        }
+
+        // Плут: исчезает и появляется за спиной ближайшего врага, двойной удар в спину.
+        private bool ShadowStep(float dmg)
+        {
+            var target = CombatUtil.NearestHostile(transform.position, MyTeam, 8f);
+            if (target == null) return false;
+            Vector3 from = transform.position;
+            Vector3 back = target.transform.forward;
+            var tpc = target.GetComponent<PlayerController>();
+            if (tpc != null) back = tpc.Facing;
+            Vector3 to = target.transform.position - CombatUtil.Flat(back).normalized * 1.3f;
+            if (UnityEngine.AI.NavMesh.SamplePosition(to, out var hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) to = hit.position;
+            VFX.Burst(from + Vector3.up, 0.3f, 1.4f, def.abilityColor, 0.25f);
+            pc.Teleport(to + Vector3.up * 0.05f);
+            Vector3 dir = CombatUtil.Flat(target.transform.position - to).normalized;
+            AudioManager.PlayAt(SoundId.Dash, to);
+            StartCoroutine(DoubleStab(dir, dmg));
+            return true;
+        }
+
+        private IEnumerator DoubleStab(Vector3 dir, float dmg)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (pc.IsDowned) yield break;
+                if (pc.Anim != null) pc.Anim.Attack(BlockyAnimator.Style.Melee, 0.15f);
+                CombatUtil.AreaDamage(transform.position, stats.Range + 0.4f, dmg * 0.5f, MyTeam, gameObject, dir, 120f, 0f, 0.4f, stats);
+                VFX.Slash(transform.position + Vector3.up * 0.9f, dir, stats.Range, def.abilityColor);
+                AudioManager.PlayAt(SoundId.Swing, transform.position, 0.8f, 1.3f);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
+
+        // Жрица: лечит самого раненого союзника и бьёт врагов вокруг себя светом.
+        private bool HealAlly(float dmg)
+        {
+            Health best = null;
+            float bestN = 0.95f;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team != MyTeam || !h.Targetable || h.GetComponent<PlayerController>() == null) continue;
+                if (h.Normalized < bestN) { bestN = h.Normalized; best = h; }
+            }
+            if (best == null) return false;
+            best.Heal(best.Max * def.abilityPower);
+            VFX.Beam(Origin + Vector3.up * 0.5f, best.transform.position + Vector3.up, def.abilityColor, 0.3f);
+            VFX.Ring(best.transform.position, 1.8f, new Color(0.6f, 3f, 0.8f), 0.4f);
+            CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f, 0.3f, 1f, stats);
+            VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.35f);
+            AudioManager.PlayAt(SoundId.Revive, transform.position);
+            return true;
+        }
+
+        // Некромант: поднимает скелетов, которые сражаются за его сторону и рассыпаются через abilityDuration.
+        private bool RaiseDead()
+        {
+            var gm = GameManager.Instance;
+            if (def.summon == null || gm == null) return false;
+            for (int i = 0; i < Mathf.Max(1, def.summonCount); i++)
+            {
+                Vector3 pos = transform.position + Quaternion.Euler(0f, i * 360f / def.summonCount + 30f, 0f) * pc.Facing * 2f;
+                var e = gm.SpawnEnemy(def.summon, pos, null, false, 0f, MyTeam);
+                if (e == null) continue;
+                e.SetLifetime(def.abilityDuration);
+                e.ScaleStats(0.5f * stats.Damage / Mathf.Max(1f, def.attackDamage), 0.6f);
+                VFX.Ring(e.transform.position, 1.4f, def.abilityColor, 0.4f);
+            }
+            AudioManager.PlayAt(SoundId.BossRoar, transform.position, 0.5f, 1.4f);
+            return true;
+        }
+
+        // Паладин: святой щит на себя и ближайшего союзника, отталкивает врагов.
+        private bool HolyShield(float dmg)
+        {
+            pc.Health.Shield(def.abilityDuration);
+            Health ally = null;
+            float best = 100f;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h == pc.Health || h.team != MyTeam || !h.Targetable) continue;
+                float d = (h.transform.position - transform.position).sqrMagnitude;
+                if (d < best) { best = d; ally = h; }
+            }
+            if (ally != null)
+            {
+                ally.Shield(def.abilityDuration);
+                VFX.Ring(ally.transform.position, 1.6f, def.abilityColor, def.abilityDuration * 0.5f);
+            }
+            CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f, 0.6f, 4f, stats);
+            VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.45f);
+            VFX.Burst(transform.position + Vector3.up, 0.4f, 2f, def.abilityColor, 0.3f);
+            AudioManager.PlayAt(SoundId.AbilityWarrior, transform.position, 0.9f, 1.3f);
+            return true;
+        }
+
+        // Друид: корни в точке прицела — замедляют и жалят всех врагов в круге несколько секунд.
+        private bool Roots(float dmg)
+        {
+            var target = CombatUtil.NearestHostile(transform.position, MyTeam, 12f);
+            Vector3 center = target != null ? target.transform.position : transform.position + pc.Facing * 4f;
+            StartCoroutine(RootsRoutine(CombatUtil.Flat(center), dmg));
+            AudioManager.PlayAt(SoundId.AbilityMage, transform.position, 0.8f, 0.7f);
+            return true;
+        }
+
+        private IEnumerator RootsRoutine(Vector3 center, float dmg)
+        {
+            int ticks = Mathf.Max(1, Mathf.RoundToInt(def.abilityDuration / 0.5f));
+            for (int i = 0; i < ticks; i++)
+            {
+                VFX.Ring(center, def.abilityRadius, def.abilityColor, 0.45f);
+                foreach (var h in Health.All.ToArray())
+                {
+                    if (h == null || h.IsDead || h.team == MyTeam || !h.Targetable) continue;
+                    if (CombatUtil.Flat(h.transform.position - center).sqrMagnitude > def.abilityRadius * def.abilityRadius) continue;
+                    StatusEffects.Of(h).ApplySlow(def.abilityPower, 0.7f);
+                }
+                CombatUtil.AreaDamage(center, def.abilityRadius, dmg / ticks, MyTeam, gameObject, default, 360f, 0f, 0f, stats, DamageElement.Physical, true);
+                yield return new WaitForSeconds(0.5f);
+            }
+        }
+
+        // Бард: песнь ускоряет и усиливает всех союзных героев на abilityDuration.
+        private bool Song()
+        {
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team != MyTeam) continue;
+                var ally = h.GetComponent<PlayerController>();
+                if (ally == null || (ally.transform.position - transform.position).sqrMagnitude > 14f * 14f) continue;
+                ally.AddSpeedBuff(1f + def.abilityPower, def.abilityDuration);
+                if (ally.Stats != null) ally.Stats.AddDamageBuff(1f + def.abilityPower, def.abilityDuration);
+                VFX.Ring(ally.transform.position, 1.5f, def.abilityColor, 0.5f);
+                DamageNumbers.Spawn(ally.transform.position + Vector3.up * 2.6f, "ПЕСНЬ", new Color(1f, 0.8f, 1f), 0.9f);
+            }
+            AudioManager.PlayAt(SoundId.Perk, transform.position);
+            return true;
         }
 
         /// <summary>Дар «Удар рывком»: урон вокруг в конце рывка.</summary>
@@ -146,14 +316,14 @@ namespace DungeonJam
         {
             if (stats == null) return;
             float mul = stats.PerkValue(PerkEffect.DashStrike);
-            if (mul > 0f) StartCoroutine(DelayedSlam(duration, stats.Damage * mul, 2.4f, 0f));
+            if (mul > 0f) StartCoroutine(DelayedSlam(duration, Dmg * mul, 2.4f, 0f));
         }
 
         private IEnumerator DelayedSlam(float delay, float dmg, float radius, float stun)
         {
             yield return new WaitForSeconds(delay);
             if (pc.IsDowned) yield break;
-            CombatUtil.AreaDamage(transform.position, radius, dmg, Team.Player, gameObject, default, 360f, stun, 1.5f, stats);
+            CombatUtil.AreaDamage(transform.position, radius, dmg, MyTeam, gameObject, default, 360f, stun, 1.5f, stats);
             VFX.Ring(transform.position, radius, def.abilityColor, 0.35f);
             Juice.Shake(0.18f, 0.12f);
         }

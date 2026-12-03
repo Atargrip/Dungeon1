@@ -262,8 +262,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db3db212bb532de40a41d78ccf5d263b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  baseXpToLevel: 30
-  xpPerLevelGrowth: 25
 --- !u!114 &1279405452925220494
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -285,8 +283,6 @@ MonoBehaviour:
   dodgeSpeed: 17
   dodgeDuration: 0.18
   dodgeCooldown: 0.8
-  reviveTime: 2
-  reviveRadius: 2.4
 --- !u!1 &2108679870606414783
 GameObject:
   m_ObjectHideFlags: 0

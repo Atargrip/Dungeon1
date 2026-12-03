@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4cf3535b7cf8bd41b4e9a84630975dd, type: 3}
+  m_Name: Heir
+  m_EditorClassIdentifier: 
+  displayName: "\u041D\u0430\u0441\u043B\u0435\u0434\u043D\u0438\u043A"
+  description: "\u0421\u044B\u043D \u0438\u0433\u0440\u043E\u043A\u0430-\u043B\u0435\u0433\u0435\u043D\u0434\u044B.
+    \u041D\u043E\u0441\u0438\u0442 \u0441 \u0441\u043E\u0431\u043E\u0439 \u043A\u043E\u0440\u043E\u0431\u043A\u0443
+    \u0441 \u0438\u0433\u0440\u043E\u0439 \u043E\u0442\u0446\u0430."
+  color: {r: 1, g: 0.85, b: 0.4, a: 1}
+  modelPrefab: {fileID: 3785348452662799069, guid: f0a656edc2add56478f4b4e8aa9c839f, type: 3}
+  rarity: 0
+  price: 120
+  portrait: {fileID: 0}
+  tagline: 
+  weaponFamily: 0
+  startingWeapon: {fileID: 0}
+  maxHealth: 100
+  moveSpeed: 6.5
+  attackStyle: 0
+  attackDamage: 20
+  attackCooldown: 0.5
+  attackRange: 2.2
+  attackArc: 120
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 18
+  explosionRadius: 0
+  abilityStyle: 0
+  abilityName: "\u0423\u043C\u0435\u043D\u0438\u0435"
+  abilityCooldown: 6
+  abilityDamageMultiplier: 2
+  abilityRadius: 4
+  abilityColor: {r: 3, g: 1.2, b: 0.4, a: 1}
+  abilityDuration: 3
+  abilityPower: 0.3
+  summon: {fileID: 0}
+  summonCount: 2
+  abilityDescription: 

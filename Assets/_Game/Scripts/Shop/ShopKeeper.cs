@@ -28,7 +28,7 @@ namespace DungeonJam
             float gearChance = theme.lootSettings != null ? theme.lootSettings.shopEquipmentChance : 0.5f;
             if (rng.NextDouble() < gearChance)
             {
-                int floor = GameManager.Instance != null ? GameManager.Instance.LevelIndex : 0;
+                int floor = 0;
                 gear = Loot.RollEquipment(floor, Rarity.Rare);
             }
 

@@ -34,7 +34,9 @@ namespace DungeonJam
         private NavMeshAgent agent;
         private Health health;
         private StatusEffects status;
-        private PlayerController target;
+        private Health target;
+        private Team team = Team.Enemy;
+        private float lifetime = -1f;
         private Material bodyMat;
         private Renderer[] visualRenderers;
         private MaterialPropertyBlock telegraphBlock;
@@ -50,7 +52,7 @@ namespace DungeonJam
         {
             agent = GetComponent<NavMeshAgent>();
             health = GetComponent<Health>();
-            health.team = Team.Enemy;
+            health.team = team;
             if (bodyRenderer != null && visual == null) bodyMat = bodyRenderer.material;
             if (visual != null)
             {
@@ -63,7 +65,7 @@ namespace DungeonJam
             {
                 aggro = true;
                 hitPunch = 1f;
-                if (target == null) target = CombatUtil.NearestAlivePlayer(transform.position);
+                if (target == null) target = CombatUtil.NearestHostile(transform.position, team);
             };
         }
 
@@ -75,9 +77,13 @@ namespace DungeonJam
             if (!isSetup && definition != null) Setup(definition, 1f, 1f);
         }
 
-        public void Setup(EnemyDefinition def, float healthMultiplier, float dmgMultiplier)
+        public Team Team => team;
+
+        public void Setup(EnemyDefinition def, float healthMultiplier, float dmgMultiplier, Team side = Team.Enemy)
         {
             isSetup = true;
+            team = side;
+            health.team = side;
             definition = def;
             damageMultiplier = dmgMultiplier;
             health.SetMax(def.maxHealth * healthMultiplier, true);
@@ -88,6 +94,23 @@ namespace DungeonJam
             agent.stoppingDistance = def.ranged ? 0.5f : def.attackRange * 0.75f;
             attackCooldownTimer = Random.Range(0.3f, def.attackCooldown);
             SetState(State.Idle);
+        }
+
+        /// <summary>Сразу в бой: на арене мобы не ждут, пока к ним подойдут.</summary>
+        public void ForceAggro()
+        {
+            aggro = true;
+            target = CombatUtil.NearestHostile(transform.position, team);
+        }
+
+        /// <summary>Призванный (скелет некроманта): рассыпается через seconds.</summary>
+        public void SetLifetime(float seconds) => lifetime = seconds;
+
+        /// <summary>Подстройка силы призванного под уровень хозяина.</summary>
+        public void ScaleStats(float damageMul, float healthMul)
+        {
+            damageMultiplier *= Mathf.Max(0.1f, damageMul);
+            health.SetMax(health.Max * Mathf.Max(0.1f, healthMul), true);
         }
 
         /// <summary>Делает врага элитным.</summary>
@@ -171,13 +194,23 @@ namespace DungeonJam
 
             float dt = Time.deltaTime;
             attackCooldownTimer -= dt;
+            if (lifetime > 0f)
+            {
+                lifetime -= dt;
+                if (lifetime <= 0f)
+                {
+                    health.TakeDamage(new DamageInfo { amount = health.Max * 10f, isProc = true });
+                    return;
+                }
+            }
             if (RelicItem != null && !relicAnnounced && aggro && target != null)
             {
                 relicAnnounced = true;
                 RelicSpotted?.Invoke(this);
             }
             if (status == null) status = GetComponent<StatusEffects>();
-            agent.speed = baseSpeed * eliteSpeedMul * (status != null ? status.SpeedMultiplier : 1f);
+            var mods = BattleModifiers.For(team);
+            agent.speed = baseSpeed * eliteSpeedMul * mods.moveSpeedMul * (status != null ? status.SpeedMultiplier : 1f);
 
             if (CurrentState == State.Stunned)
             {
@@ -193,7 +226,7 @@ namespace DungeonJam
                 Retarget();
             }
 
-            if (target == null || target.IsDowned)
+            if (target == null || target.IsDead || !target.Targetable)
             {
                 target = null;
                 if (CurrentState != State.Idle) SetState(State.Idle);
@@ -244,7 +277,7 @@ namespace DungeonJam
         private void Retarget()
         {
             float range = aggro ? definition.aggroRange * 2.5f : definition.aggroRange;
-            var p = CombatUtil.NearestAlivePlayer(transform.position, range);
+            var p = CombatUtil.NearestHostile(transform.position, team, range);
             if (p != null)
             {
                 target = p;
@@ -300,7 +333,7 @@ namespace DungeonJam
 
         private void PerformAttack()
         {
-            attackCooldownTimer = definition.attackCooldown;
+            attackCooldownTimer = definition.attackCooldown / Mathf.Max(0.2f, BattleModifiers.For(team).attackSpeedMul);
             float dmg = definition.damage * damageMultiplier * (IsElite ? 1.3f : 1f);
             Vector3 fwd = transform.forward;
 
@@ -309,13 +342,13 @@ namespace DungeonJam
                 Vector3 dir = target != null ? CombatUtil.Flat(target.transform.position - transform.position).normalized : fwd;
                 if (dir.sqrMagnitude < 0.01f) dir = fwd;
                 var p = Instantiate(definition.projectilePrefab, transform.position + Vector3.up + dir * 0.7f, Quaternion.LookRotation(dir));
-                p.Launch(dir, definition.projectileSpeed, dmg, Team.Enemy, gameObject);
+                p.Launch(dir, definition.projectileSpeed, dmg, team, gameObject);
                 AudioManager.PlayAt(SoundId.Shoot, transform.position, 0.6f, 0.75f);
             }
             else
             {
                 float range = (definition.attackRange + 0.4f) * transform.localScale.x;
-                CombatUtil.AreaDamage(transform.position, range, dmg, Team.Enemy, gameObject, fwd, definition.attackArc);
+                CombatUtil.AreaDamage(transform.position, range, dmg, team, gameObject, fwd, definition.attackArc);
                 AudioManager.PlayAt(definition.isBoss ? SoundId.AbilityWarrior : SoundId.Swing, transform.position, 0.6f, definition.isBoss ? 0.7f : 0.8f);
                 if (definition.attackArc >= 360f)
                 {
@@ -338,15 +371,15 @@ namespace DungeonJam
             {
                 var def = definition.minions[Random.Range(0, definition.minions.Length)];
                 Vector3 pos = transform.position + Quaternion.Euler(0f, i * 360f / definition.minionsPerWave, 0f) * Vector3.forward * 4f;
-                var e = gm.SpawnEnemy(def, pos, gm.CurrentLevel, false);
-                if (e != null) e.aggro = true;
+                var e = gm.SpawnEnemy(def, pos, null, false, 0f, team);
+                if (e != null) e.ForceAggro();
             }
             DamageNumbers.Spawn(transform.position + Vector3.up * 4f, "ПРИЗЫВ!", new Color(1f, 0.4f, 1f), 1.5f);
             AudioManager.PlayAt(SoundId.BossRoar, transform.position, 0.8f);
             Juice.Shake(0.35f, 0.3f);
         }
 
-        private bool HasLineOfSight(PlayerController p)
+        private bool HasLineOfSight(Health p)
         {
             Vector3 from = transform.position + Vector3.up;
             Vector3 to = p.transform.position + Vector3.up;
@@ -401,20 +434,15 @@ namespace DungeonJam
 
             var killer = health.LastAttacker;
             float goldMul = (1f + (killer != null ? killer.GoldFind : 0f)) * (IsElite ? 3f : 1f);
-            Loot.DropFromEnemy(definition, transform.position, goldMul, IsElite || RelicItem != null);
-            if (RelicItem != null)
-            {
-                var gm = GameManager.Instance;
-                int floor = gm != null ? gm.LevelIndex : 0;
-                var settings = gm != null && gm.theme != null ? gm.theme.lootSettings : null;
-                Loot.SpawnEquipment(transform.position, EquipmentInstance.Create(RelicItem, Rarity.Legendary, floor, settings), 0.8f);
-            }
+            // Призванные (лимит жизни) и мобы стороны игрока ничего не роняют.
+            if (team == Team.Enemy && lifetime < 0f)
+                Loot.DropFromEnemy(definition, transform.position, goldMul, IsElite || RelicItem != null);
             AudioManager.PlayAt(definition.isBoss ? SoundId.Explosion : SoundId.EnemyDie, transform.position);
             if (definition.isBoss) AudioManager.PlayAt(SoundId.BossRoar, transform.position, 1f, 0.8f);
             Juice.Sparks(transform.position + Vector3.up, IsElite ? EliteInfo.Color(Elite) : new Color(0.9f, 0.85f, 0.75f), IsElite ? 30 : 12, 7f);
             if (IsElite || definition.isBoss) Juice.HitStop(0.07f);
             if (Elite == EliteAffix.Explosive) DelayedExplosion.Spawn(transform.position, definition.damage * damageMultiplier * 2f, 3.5f);
-            if (GameManager.Instance != null) GameManager.Instance.OnEnemyKilled(this);
+            if (BattleManager.Instance != null) BattleManager.Instance.OnMobKilled(this);
             StartCoroutine(DeathRoutine());
         }
 
@@ -433,7 +461,7 @@ namespace DungeonJam
         }
     }
 
-    // Взрыв «Взрывной» элиты: телеграф 1 с, затем урон по игрокам.
+    // Взрыв «Взрывной» элиты: телеграф 1 с, затем урон по героям игрока.
     public class DelayedExplosion : MonoBehaviour
     {
         private float damage, radius, timer = 1f;

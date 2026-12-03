@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4cf3535b7cf8bd41b4e9a84630975dd, type: 3}
+  m_Name: Bard
+  m_EditorClassIdentifier: 
+  displayName: "\u0411\u0430\u0440\u0434"
+  description: "\u041D\u043E\u0442\u044B-\u0441\u043D\u0430\u0440\u044F\u0434\u044B
+    \u0438 \u0432\u0434\u043E\u0445\u043D\u043E\u0432\u043B\u044F\u044E\u0449\u0430\u044F
+    \u043F\u0435\u0441\u043D\u044C."
+  color: {r: 0.95, g: 0.45, b: 0.85, a: 1}
+  modelPrefab: {fileID: 3462679144764882392, guid: f4d302fd4c17c61428b3ff2fa134d88f, type: 3}
+  rarity: 2
+  price: 120
+  portrait: {fileID: 0}
+  tagline: "\u0421\u0430\u043C \u0431\u044C\u0451\u0442 \u0441\u043B\u0430\u0431\u043E,
+    \u043D\u043E \u0434\u0435\u043B\u0430\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435
+    \u0432\u0441\u044E \u043A\u043E\u043C\u0430\u043D\u0434\u0443."
+  weaponFamily: 2
+  startingWeapon: {fileID: 11400000, guid: ac87091c6d20755408074c22de5e5ef1, type: 2}
+  maxHealth: 95
+  moveSpeed: 6.4
+  attackStyle: 1
+  attackDamage: 12
+  attackCooldown: 0.4
+  attackRange: 2.2
+  attackArc: 120
+  projectilePrefab: {fileID: 8996413015972110902, guid: 6fd639e5538da38409eae39c4594703f, type: 3}
+  projectileSpeed: 20
+  explosionRadius: 0
+  abilityStyle: 8
+  abilityName: "\u041F\u0435\u0441\u043D\u044C \u043E\u0442\u0432\u0430\u0433\u0438"
+  abilityCooldown: 10
+  abilityDamageMultiplier: 2
+  abilityRadius: 14
+  abilityColor: {r: 2.5, g: 1, b: 2.5, a: 1}
+  abilityDuration: 5
+  abilityPower: 0.2
+  summon: {fileID: 0}
+  summonCount: 2
+  abilityDescription: "+20% \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u0438 \u0438
+    \u0443\u0440\u043E\u043D\u0430 \u0432\u0441\u0435\u043C \u0441\u043E\u044E\u0437\u043D\u044B\u043C
+    \u0433\u0435\u0440\u043E\u044F\u043C \u043D\u0430 5 \u0441."

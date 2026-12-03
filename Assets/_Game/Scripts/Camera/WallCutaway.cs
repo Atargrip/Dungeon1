@@ -50,6 +50,23 @@ namespace DungeonJam
             instance.transparentCopies.Clear();
         }
 
+        /// <summary>Убрать срезаемые объекты внутри root (например, арену после боя), не трогая остальной мир.</summary>
+        public static void RemoveUnder(Transform root)
+        {
+            if (instance == null || root == null) return;
+            for (int i = instance.occluders.Count - 1; i >= 0; i--)
+            {
+                var o = instance.occluders[i];
+                Renderer first = null;
+                foreach (var r in o.renderers) if (r != null) { first = r; break; }
+                if (first != null && !first.transform.IsChildOf(root)) continue;
+                o.alpha = 1f;
+                instance.Apply(o);
+                instance.occluders.RemoveAt(i);
+                instance.fading.Remove(o);
+            }
+        }
+
         private static WallCutaway Ensure()
         {
             if (instance != null) return instance;

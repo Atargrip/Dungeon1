@@ -39,7 +39,7 @@ namespace DungeonJam
                 if (p == null || p.IsDowned) continue;
                 if (Vector3.Distance(CombatUtil.Flat(p.transform.position), CombatUtil.Flat(transform.position)) < radius)
                 {
-                    gm.UsePortal();
+                    gm.ShowMessage("Портал молчит.");
                     return;
                 }
             }

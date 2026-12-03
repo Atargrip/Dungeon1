@@ -107,6 +107,19 @@ namespace DungeonJam
 
         public Coroutine Play(DialogueDefinition def, Func<string, string> format = null) => StartCoroutine(PlayRoutine(def, format));
 
+        /// <summary>Быстрый модальный диалог одного говорящего (реплики NPC без отдельного ассета).</summary>
+        public IEnumerator Say(string speaker, Color color, string[] lines, float pitch = 1f, Func<string, string> format = null)
+        {
+            if (lines == null || lines.Length == 0) yield break;
+            var def = ScriptableObject.CreateInstance<DialogueDefinition>();
+            def.mode = DialogueMode.Modal;
+            def.lines = new DialogueDefinition.Line[lines.Length];
+            for (int i = 0; i < lines.Length; i++)
+                def.lines[i] = new DialogueDefinition.Line { speaker = speaker, color = color, voicePitch = pitch, text = lines[i] };
+            yield return PlayRoutine(def, format);
+            Destroy(def);
+        }
+
         public IEnumerator PlayRoutine(DialogueDefinition def, Func<string, string> format = null)
         {
             if (def == null || def.lines == null || def.lines.Length == 0) yield break;

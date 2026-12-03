@@ -1,0 +1,104 @@
+using System;
+using UnityEngine;
+
+namespace DungeonJam
+{
+    // NPC-игрок в настолку: его колода (до 4 героев + мобы), реплики, награда.
+    // Создайте Create > Dungeon > Trainer и поставьте TrainerNPC с этим ассетом на карту мира.
+    [CreateAssetMenu(menuName = "Dungeon/Trainer", fileName = "Trainer")]
+    public class TrainerDefinition : ScriptableObject
+    {
+        [Serializable]
+        public class HeroSpec
+        {
+            public ClassDefinition hero;
+            [Min(1)] public int level = 1;
+            [Tooltip("Очки прокачки. Если все 0 — распределяются автоматически (level-1 очков)")]
+            public int dmg, spd, hp;
+        }
+
+        [Serializable]
+        public class MobSpec
+        {
+            public EnemyDefinition enemy;
+            [Min(1)] public int count = 1;
+            public bool elite;
+            public float healthMul = 1f;
+            public float damageMul = 1f;
+        }
+
+        public string displayName = "Игрок";
+        [Tooltip("Подпись над головой: «Пастух», «Староста»...")]
+        public string title;
+        public Color color = new Color(0.9f, 0.8f, 0.6f);
+        [Tooltip("Модель NPC в мире (жители, или модель героя)")]
+        public GameObject modelPrefab;
+        [Range(0.4f, 2f)] public float voicePitch = 1f;
+        [Tooltip("0 — деревня, 1 — луг, 2 — лес")]
+        public int region;
+        [Tooltip("Вызывает только после победы над этими NPC")]
+        public TrainerDefinition[] requires;
+
+        [Header("Колода")]
+        public HeroSpec[] heroes;
+        public MobSpec[] mobs;
+        [Range(0f, 1f)] [Tooltip("Мастерство ИИ: точность, реакция, уклонения")]
+        public float aiSkill = 0.5f;
+
+        [Header("Арена")]
+        [Tooltip("Стиль и атмосфера доски (тайлы, свет, туман)")]
+        public LevelDefinition arena;
+
+        [Header("Награда")]
+        public int rewardGold = 30;
+        public float rewardXp = 40f;
+        [Tooltip("Региональный босс: после победы — выбор одной редкой карты, и открывается проход дальше")]
+        public bool isRegionBoss;
+        public ClassDefinition[] bossChoices;
+
+        [Header("Вызов")]
+        [Tooltip("Замечает ГГ и сам подходит (иначе — только по E / B)")]
+        public bool challengeOnSight = true;
+        public float sightRange = 6f;
+
+        [Header("Реплики")]
+        [TextArea] public string[] challengeLines;
+        [Tooltip("ГГ проиграл: «иди тренируйся»")]
+        [TextArea] public string[] playerLostLines;
+        [Tooltip("ГГ победил")]
+        [TextArea] public string[] playerWonLines;
+        [Tooltip("Повторный разговор после победы")]
+        [TextArea] public string[] afterLines;
+
+        /// <summary>Карты героев NPC для боя (очки распределяются детерминированно).</summary>
+        public HeroCard[] BuildCards()
+        {
+            if (heroes == null) return new HeroCard[0];
+            var list = new System.Collections.Generic.List<HeroCard>();
+            var rng = new System.Random(name.GetHashCode());
+            foreach (var h in heroes)
+            {
+                if (h == null || h.hero == null) continue;
+                var card = HeroCard.Create(h.hero, h.level, h.dmg, h.spd, h.hp);
+                if (h.dmg + h.spd + h.hp == 0)
+                {
+                    card.unspent = h.level - 1;
+                    card.AutoSpend(rng);
+                }
+                list.Add(card);
+                if (list.Count >= 4) break;
+            }
+            return list.ToArray();
+        }
+
+        public int DifficultyLevel
+        {
+            get
+            {
+                int max = 1;
+                if (heroes != null) foreach (var h in heroes) if (h != null) max = Mathf.Max(max, h.level);
+                return max;
+            }
+        }
+    }
+}

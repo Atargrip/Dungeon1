@@ -32,47 +32,17 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 34e075c99c54b0b42995f8326a0c1397, type: 2}
   - {fileID: 11400000, guid: 5777408b39f77bb499dd9eab070a1497, type: 2}
   - {fileID: 11400000, guid: 6e43a44f6a338e64086a99232d8244c1, type: 2}
-  - {fileID: 11400000, guid: 325ddc6b8457fee4f8d1895e1ac261a7, type: 2}
-  - {fileID: 11400000, guid: 701256b926bb7ab49884b14880201073, type: 2}
-  - {fileID: 11400000, guid: c689e0613b0320f4991331a045dedf84, type: 2}
   chestLoot: {fileID: 11400000, guid: e4b3828143ae017499113f57c1f4cf35, type: 2}
   lootSettings: {fileID: 11400000, guid: b1a9df34056435f4a99700d12b14c4cb, type: 2}
-  weapons:
-  - {fileID: 11400000, guid: 5116bde61f08f3849ae2d87501ab994b, type: 2}
-  - {fileID: 11400000, guid: 7291d6f0b5cf9e545b64328d01d27a2e, type: 2}
-  - {fileID: 11400000, guid: 84e58ee0c1c163e4294c398b578f547d, type: 2}
-  - {fileID: 11400000, guid: e925e9eb60dd49a4ebe022e7a9277557, type: 2}
-  - {fileID: 11400000, guid: 87e82e4b741e6444ebc6470a5765476d, type: 2}
-  - {fileID: 11400000, guid: 136fca66b1749974fb82709e3b4c368a, type: 2}
-  - {fileID: 11400000, guid: 72d95db45e4036b48bdc0b507236b70c, type: 2}
-  - {fileID: 11400000, guid: 311e3d51b142f524a8f571e6136d7cbd, type: 2}
-  - {fileID: 11400000, guid: 54e0d3de9809fb24b9dc95fa66bb372a, type: 2}
-  armors:
-  - {fileID: 11400000, guid: 0b9a734965e115044b4bc868e56f9fa4, type: 2}
-  - {fileID: 11400000, guid: 7dffd136214cf17419cb4a29dc574cfc, type: 2}
-  - {fileID: 11400000, guid: 1e8d0fbb7fd31414597b3e6e8a998bee, type: 2}
-  perks:
-  - {fileID: 11400000, guid: 196056def8a604c4bbd528c1da28804e, type: 2}
-  - {fileID: 11400000, guid: 78ad853c3ee45a54ab97b0c5761ea2f7, type: 2}
-  - {fileID: 11400000, guid: 37990feeb5032f44289a292d20892213, type: 2}
-  - {fileID: 11400000, guid: 59c93970b9d828a48bec573949191165, type: 2}
-  - {fileID: 11400000, guid: 417617e60b029e74185acead582fc08e, type: 2}
-  - {fileID: 11400000, guid: 7014a280f4ef9624c9edc2c277dabd42, type: 2}
-  - {fileID: 11400000, guid: 5aa64e41e45365b4390738edea7837d7, type: 2}
-  - {fileID: 11400000, guid: b8d289e30c8202b4f8f3864516f6089f, type: 2}
-  - {fileID: 11400000, guid: 5ba070e37636f1941adb765a6d7cfd1a, type: 2}
-  - {fileID: 11400000, guid: 572744528c8eb344f8291386195cd230, type: 2}
-  - {fileID: 11400000, guid: b338f6a806aac6b4e873e6fa18daad2c, type: 2}
-  - {fileID: 11400000, guid: 2d0c628f02fde8b4b86c2af1ccaef13a, type: 2}
-  - {fileID: 11400000, guid: 4915adf055c2d894e8146f7fe8949a0d, type: 2}
-  - {fileID: 11400000, guid: 2509541650afa7b459c4104e87e8cc4e, type: 2}
-  - {fileID: 11400000, guid: 78d9649ca05382a48bb7019247458567, type: 2}
-  - {fileID: 11400000, guid: 28ddfc81d8bba2241932f4f275f1f499, type: 2}
-  - {fileID: 11400000, guid: 8925d8162c9c2234e862153ce89e99d5, type: 2}
-  - {fileID: 11400000, guid: 629a76ebe192757449f97ea5828fb698, type: 2}
-  - {fileID: 11400000, guid: 3d360ae2339ecd445aa309359374131c, type: 2}
+  weapons: []
+  armors: []
+  perks: []
   equipmentPickup: {fileID: 1543767581759910403, guid: 03142e2959bc66244b525d1bddc32f48, type: 3}
   shockwaveProjectile: {fileID: 7151138922403038922, guid: cd491488d1c091c43aebc008a292c942, type: 3}
   vfxMaterial: {fileID: 2100000, guid: 47b69f72df788b84a9b349227402aed2, type: 2}
   particleMaterial: {fileID: 2100000, guid: d6ccfecea2da1644dafcbed91a53d963, type: 2}
   ghostMaterial: {fileID: 2100000, guid: fa70ecfd11f686c4988a0ffc236d9fc1, type: 2}
+  arenaTable: {fileID: 6418170645161981162, guid: d1db12b09cb81eb4daabc2aaffdffbc3, type: 3}
+  dice: {fileID: 8602878312220087597, guid: 91b9aa7bed22b944888c51a68cd59d69, type: 3}
+  cardModel: {fileID: 4101878882809093641, guid: 377622c27477438498d3e81bdc08bd4f, type: 3}
+  heroModel: {fileID: 3785348452662799069, guid: f0a656edc2add56478f4b4e8aa9c839f, type: 3}

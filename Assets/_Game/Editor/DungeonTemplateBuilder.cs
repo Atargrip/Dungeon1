@@ -23,8 +23,11 @@ public static class DungeonTemplateBuilder
     private const string DataDir = Root + "/Data";
     private const string SceneDir = Root + "/Scenes";
     private const string MenuScenePath = SceneDir + "/MainMenu.unity";
-    private const string GameScenePath = SceneDir + "/Dungeon.unity";
+    private const string GameScenePath = SceneDir + "/World.unity";
+    private const string LegacyScenePath = SceneDir + "/Dungeon.unity";
     private const string VolumePath = Root + "/Rendering/DungeonVolumeProfile.asset";
+    private const string WorldVolumePath = Root + "/Rendering/WorldVolumeProfile.asset";
+    private const string MapPath = DataDir + "/World/WorldMap.txt";
 
     private class Mats
     {
@@ -45,6 +48,15 @@ public static class DungeonTemplateBuilder
             leatherArmor, chainArmor, plateArmor;
         public GameObject warriorModel, archerModel, mageModel, legendModel;
         public LevelStyle pit, ruins, throne, throneGold;
+
+        // «Наследие отца»: новые герои, жители, мир, доски-арены.
+        public Projectile boneBolt, note, seed;
+        public GameObject dagger, mace, lute, boneStaff, druidStaff;
+        public GameObject rogueModel, clericModel, necroModel, druidModel, bardModel, heirModel, merchantModel;
+        public GameObject[] villagers;
+        public LevelStyle boardVillage, boardMeadow, boardForest;
+        public GameObject table, dice, card;
+        public WorldTheme world;
     }
 
     [MenuItem("Tools/Dungeon/Build Template")]
@@ -76,6 +88,8 @@ public static class DungeonTemplateBuilder
         EnsureFolder(PrefabDir + "/Props");
         EnsureFolder(DataDir + "/Styles");
         EnsureFolder(DataDir + "/Dialogue");
+        EnsureFolder(DataDir + "/Trainers");
+        EnsureFolder(DataDir + "/World");
         EnsureFolder(SceneDir);
 
         ProceduralAudio.Generate();
@@ -83,9 +97,12 @@ public static class DungeonTemplateBuilder
         var p = CreatePrefabs(m);
         var data = CreateData(p, m);
         var profile = CreateVolumeProfile();
+        var worldProfile = CreateWorldVolumeProfile();
         ConfigureUrp();
         BuildMenuScene(profile);
-        BuildGameScene(data, profile);
+        BuildWorldScene(data, worldProfile);
+        // Старая сцена подземелья больше не используется.
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(LegacyScenePath) != null) AssetDatabase.DeleteAsset(LegacyScenePath);
 
         EditorBuildSettings.scenes = new[]
         {
@@ -210,8 +227,11 @@ public static class DungeonTemplateBuilder
 
         // --- Блочная палитра и стили этажей (тайлы, свет, декор) ---
         var P = VoxelModels.CreatePalette();
+        var W = VoxelModels.CreateWorldPalette();
         CreateStyles(p, P);
         DeleteLegacyTiles();
+        CreateWorldPrefabs(p, P, W);
+        CreateBoardStyles(p, P, W);
 
         // --- Портал ---
         {
@@ -289,6 +309,9 @@ public static class DungeonTemplateBuilder
         p.spark = MakeProjectile("Spark", PrimitiveType.Sphere, Vector3.one * 0.28f, m.orbSpark, new Color(2.5f, 1.2f, 5f), 0.2f, new Color(0.7f, 0.4f, 1f));
         p.storm = MakeProjectile("StormOrb", PrimitiveType.Sphere, Vector3.one * 0.6f, m.orbStorm, new Color(0.8f, 2.8f, 5f), 0.35f, new Color(0.4f, 0.8f, 1f));
         p.shockwave = MakeProjectile("Shockwave", PrimitiveType.Cube, new Vector3(1.8f, 0.25f, 0.35f), m.shock, new Color(4f, 1.8f, 0.4f), 0.7f, new Color(1f, 0.6f, 0.2f));
+        p.boneBolt = MakeProjectile("BoneBolt", PrimitiveType.Cube, new Vector3(0.16f, 0.16f, 0.6f), P.glowPurple, new Color(2f, 0.8f, 4f), 0.22f, new Color(0.7f, 0.35f, 1f));
+        p.note = MakeProjectile("Note", PrimitiveType.Cube, new Vector3(0.3f, 0.3f, 0.1f), P.glowGold, new Color(3f, 1.8f, 3f), 0.25f, new Color(1f, 0.6f, 1f));
+        p.seed = MakeProjectile("Seed", PrimitiveType.Sphere, Vector3.one * 0.32f, P.glowGreen, new Color(0.8f, 3f, 0.6f), 0.22f, new Color(0.5f, 1f, 0.4f));
 
         // --- Модели оружия и брони (+Z — вдоль оружия, точка хвата в начале координат) ---
         p.sword = Model("Sword", t => VoxelModels.Sword(t));
@@ -309,6 +332,7 @@ public static class DungeonTemplateBuilder
         p.mageModel = VoxelKit.SavePrefab(VoxelModels.Mage("Mage"), $"{PrefabDir}/Characters/Mage.prefab");
         p.archerModel = VoxelKit.SavePrefab(VoxelModels.Archer("Archer"), $"{PrefabDir}/Characters/Archer.prefab");
         p.legendModel = VoxelKit.SavePrefab(VoxelModels.Knight("Legend", P.gold, P.clothWhite, P.clothWhite, P.clothRed, P.glowWhite, true, true), $"{PrefabDir}/Characters/Legend.prefab");
+        CreateHeroModels(p, P, W);
 
         // --- Снаряжение на земле ---
         {
@@ -522,6 +546,218 @@ public static class DungeonTemplateBuilder
         }
     }
 
+    // =====================================================================
+    // «Наследие отца»: модели героев и жителей
+    // =====================================================================
+    private static GameObject SaveCharacter(GameObject go, string name) => VoxelKit.SavePrefab(go, $"{PrefabDir}/Characters/{name}.prefab");
+
+    private static void CreateHeroModels(Prefabs p, VoxelModels.Pal P, VoxelModels.WPal W)
+    {
+        p.rogueModel = SaveCharacter(VoxelModels.Rogue("Rogue"), "Rogue");
+        p.clericModel = SaveCharacter(VoxelModels.Cleric("Cleric"), "Cleric");
+        p.necroModel = SaveCharacter(VoxelModels.Necromancer("Necromancer"), "Necromancer");
+        p.druidModel = SaveCharacter(VoxelModels.Druid("Druid"), "Druid");
+        p.bardModel = SaveCharacter(VoxelModels.Bard("Bard"), "Bard");
+        p.merchantModel = SaveCharacter(VoxelModels.Merchant("Merchant"), "Merchant");
+        p.heirModel = SaveCharacter(VoxelModels.Villager("Heir", new VoxelModels.Look
+        {
+            hair = P.leatherDark, shirt = W.clothBlue, pants = W.clothBrown, accent = P.leather, backpack = true
+        }), "Heir");
+
+        // Оружие новых героев (только визуал в руке).
+        p.dagger = Model("Dagger", VoxelModels.Dagger);
+        p.mace = Model("Mace", VoxelModels.Mace);
+        p.lute = Model("Lute", VoxelModels.Lute);
+        p.boneStaff = Model("BoneStaff", t => VoxelModels.Staff(t, "W_BoneStaff", 1.1f, P.glowPurple, new Color(0.7f, 0.35f, 1f)));
+        p.druidStaff = Model("DruidStaff", t => VoxelModels.Staff(t, "W_DruidStaff", 1.1f, P.glowGreen, new Color(0.5f, 1f, 0.4f)));
+
+        // Жители-игроки: по модели на каждого тренера (индексы = цифры на карте мира) + безымянный житель.
+        var looks = new (string id, VoxelModels.Look look)[]
+        {
+            ("Villager_Tim", new VoxelModels.Look { hair = W.wheat, shirt = P.clothGreen, pants = W.clothBrown, accent = P.clothRed, hat = VoxelModels.Hat.Cap, scale = 0.86f }),
+            ("Villager_Marta", new VoxelModels.Look { hair = P.rust, shirt = W.clothTeal, pants = W.clothBrown, accent = W.clothYellow, hat = VoxelModels.Hat.Kerchief, skirt = true, apron = true }),
+            ("Villager_Boris", new VoxelModels.Look { hair = P.clothWhite, shirt = P.clothRed, pants = P.clothDark, accent = P.gold, beard = true, bigBeard = true, staff = true }),
+            ("Villager_Efim", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothYellow, pants = W.clothBrown, accent = P.leather, hat = VoxelModels.Hat.Straw, beard = true }),
+            ("Villager_Agata", new VoxelModels.Look { hair = P.shadow, shirt = P.clothGreenDark, pants = W.clothBrown, accent = P.clothGreen, hat = VoxelModels.Hat.Hood, skirt = true, staff = true }),
+            ("Villager_Svyatoslav", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBrown, pants = P.clothGreenDark, accent = P.leather, hat = VoxelModels.Hat.Hood, beard = true }),
+            ("Villager_Gordey", new VoxelModels.Look { hair = W.wheat, shirt = P.clothWhite, pants = W.clothBlue, accent = W.clothBrown, hat = VoxelModels.Hat.Cap, apron = true, beard = true, scale = 1.08f }),
+            ("Villager_Velimir", new VoxelModels.Look { hair = P.clothWhite, shirt = P.clothGreenDark, pants = W.clothBrown, accent = P.leaves, hat = VoxelModels.Hat.Hood, beard = true, bigBeard = true, staff = true }),
+            ("Villager_Yarina", new VoxelModels.Look { hair = P.shadow, shirt = P.clothPurple, pants = P.clothDark, accent = P.clothBoss, hat = VoxelModels.Hat.Kerchief, skirt = true }),
+            ("Villager_Stranger", new VoxelModels.Look { hair = P.leatherDark, shirt = P.clothDark, pants = P.clothDark, accent = P.clothBoss, hat = VoxelModels.Hat.Hood, mask = true, beard = true, scale = 1.06f }),
+            ("Villager", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBlue, pants = W.clothBrown, accent = P.leather }),
+        };
+        p.villagers = new GameObject[looks.Length];
+        for (int i = 0; i < looks.Length; i++) p.villagers[i] = SaveCharacter(VoxelModels.Villager(looks[i].id, looks[i].look), looks[i].id);
+        if (p.world != null)
+        {
+            p.world.merchantModel = p.merchantModel;
+            p.world.villagerModel = p.villagers[p.villagers.Length - 1];
+            Dirty(p.world);
+        }
+    }
+
+    // =====================================================================
+    // Мир: земля по регионам, дома, заборы, вода, мост, ворота, лавка
+    // =====================================================================
+    private static void CreateWorldPrefabs(Prefabs p, VoxelModels.Pal P, VoxelModels.WPal W)
+    {
+        var w = Asset<WorldTheme>($"{DataDir}/World/WorldTheme.asset", out _);
+        w.tileSize = 2f;
+        var stump = VoxelModels.Stump("W_Stump");
+        w.regions = new[]
+        {
+            new WorldTheme.Region
+            {
+                name = "Деревня",
+                ground = new[]
+                {
+                    VoxelModels.Floor("WVillage", "A", 201, new[] { W.dirtGrass, W.meadow }),
+                    VoxelModels.Floor("WVillage", "B", 202, new[] { W.meadow, W.meadow, W.dirtGrass }, null, 0f, W.flowerWhite, 0.2f),
+                },
+                tallGrass = new[] { VoxelModels.TallGrass("W_GrassV", 211, W.meadow, W.flowerWhite, W.flowerYellow) },
+                trees = new[]
+                {
+                    VoxelModels.WorldTree("W_Oak_A", 221, P.leaves, P.leavesLight, false),
+                    VoxelModels.WorldTree("W_Oak_B", 222, P.leavesLight, P.leaves, false),
+                },
+                rocks = new[] { VoxelModels.Rock("W_RockV", 231, W.stoneLight, P.moss) },
+                decor = new[] { VoxelModels.FlowerPatch("W_FlowersV", 241, W.flowerRed, W.flowerYellow), stump },
+                decorChance = 0.06f
+            },
+            new WorldTheme.Region
+            {
+                name = "Луг",
+                ground = new[]
+                {
+                    VoxelModels.Floor("WMeadow", "A", 301, new[] { W.meadow, W.meadowLight }),
+                    VoxelModels.Floor("WMeadow", "B", 302, new[] { W.meadowLight }, null, 0f, W.flowerYellow, 0.35f),
+                    VoxelModels.Floor("WMeadow", "C", 303, new[] { W.meadow }, null, 0f, W.flowerRed, 0.25f),
+                },
+                tallGrass = new[]
+                {
+                    VoxelModels.TallGrass("W_GrassM_A", 311, W.meadowLight, W.flowerRed, W.flowerBlue),
+                    VoxelModels.TallGrass("W_GrassM_B", 312, W.wheat, W.flowerYellow, W.flowerWhite),
+                },
+                trees = new[] { VoxelModels.WorldTree("W_Birch", 321, P.leavesLight, W.meadowLight, false) },
+                rocks = new[] { VoxelModels.Rock("W_RockM", 331, W.stoneLight, W.meadow) },
+                decor = new[]
+                {
+                    VoxelModels.FlowerPatch("W_FlowersM_A", 341, W.flowerBlue, W.flowerWhite),
+                    VoxelModels.FlowerPatch("W_FlowersM_B", 342, W.flowerRed, W.flowerYellow),
+                },
+                decorChance = 0.14f
+            },
+            new WorldTheme.Region
+            {
+                name = "Лес",
+                ground = new[]
+                {
+                    VoxelModels.Floor("WForest", "A", 401, new[] { W.forestFloor, W.forestMoss }),
+                    VoxelModels.Floor("WForest", "B", 402, new[] { W.forestMoss }, null, 0f, P.moss, 0.3f),
+                },
+                tallGrass = new[] { VoxelModels.TallGrass("W_Fern", 411, P.leaves, W.flowerWhite, W.flowerBlue) },
+                trees = new[]
+                {
+                    VoxelModels.WorldTree("W_Pine_A", 421, W.pine, W.pineDark, true),
+                    VoxelModels.WorldTree("W_Pine_B", 422, W.pineDark, W.pine, true),
+                    VoxelModels.WorldTree("W_DarkOak", 423, P.leaves, W.pineDark, false),
+                },
+                rocks = new[] { VoxelModels.Rock("W_RockF", 431, W.stoneLight, P.moss) },
+                decor = new[] { VoxelModels.Mushrooms("W_Mushrooms", 441), VoxelModels.Roots("W_Roots", 442), stump },
+                decorChance = 0.1f
+            },
+        };
+        w.path = VoxelModels.Floor("WPath", "A", 501, new[] { W.dirt, W.dirt, W.dirtGrass });
+        w.water = VoxelModels.Water("W_Water");
+        w.bridge = VoxelModels.Bridge("W_Bridge");
+        w.houses = new[]
+        {
+            VoxelModels.House("W_House_A", 601, W.roofRed, W.plaster),
+            VoxelModels.House("W_House_B", 602, W.thatch, W.plaster),
+            VoxelModels.House("W_House_C", 603, W.roofBlue, W.plaster),
+        };
+        w.fence = VoxelModels.Fence("W_Fence");
+        w.well = VoxelModels.Well("W_Well");
+        w.lamp = VoxelModels.Lamp("W_Lamp", P.flameGold, new Color(1f, 0.78f, 0.45f));
+        w.stall = VoxelModels.Stall("W_Stall");
+        w.gate = VoxelModels.Gate("W_Gate");
+        Dirty(w);
+        p.world = w;
+
+        // Настолка: стол под доской, кубик d20, карта героя.
+        p.table = VoxelModels.GameTable("W_GameTable");
+        p.dice = VoxelModels.Dice("W_Dice");
+        p.card = VoxelModels.CardModel("W_Card");
+    }
+
+    // =====================================================================
+    // Доски-арены по регионам: клетчатое поле, низкий бортик, укрытия, огни
+    // =====================================================================
+    private static void CreateBoardStyles(Prefabs p, VoxelModels.Pal P, VoxelModels.WPal W)
+    {
+        Color warm = new Color(1f, 0.75f, 0.4f), orange = new Color(1f, 0.55f, 0.22f), green = new Color(0.6f, 1f, 0.5f);
+
+        var v = Asset<LevelStyle>($"{DataDir}/Styles/Style_BoardVillage.asset", out _);
+        v.floorTiles = new[]
+        {
+            VoxelModels.Floor("BoardVillage", "A", 701, new[] { W.dirtGrass }),
+            VoxelModels.Floor("BoardVillage", "B", 702, new[] { P.cobble }),
+        };
+        v.wallTiles = new[]
+        {
+            VoxelModels.BoardRim("BoardVillage", "A", 711, P.planks, P.gold),
+            VoxelModels.BoardRim("BoardVillage", "B", 712, P.planks, P.gold),
+        };
+        v.pillars = new[] { VoxelModels.Barrel("BV_Barrel"), VoxelModels.Crate("BV_Crate") };
+        v.torches = new[] { VoxelModels.Brazier("BoardVillage", P.flameGold, warm) };
+        v.floorDecor = new[] { VoxelModels.FlowerPatch("BV_Flowers", 721, W.flowerRed, W.flowerWhite), VoxelModels.TallGrass("BV_Grass", 722, W.meadow, W.flowerYellow, W.flowerWhite) };
+        v.floorObstacles = new GameObject[0];
+        v.wallDecor = new GameObject[0];
+        v.exitDecor = null;
+        v.decorDensity = 1f; v.obstacleDensity = 0f; v.wallDecorChance = 0f;
+
+        var m = Asset<LevelStyle>($"{DataDir}/Styles/Style_BoardMeadow.asset", out _);
+        m.floorTiles = new[]
+        {
+            VoxelModels.Floor("BoardMeadow", "A", 731, new[] { W.meadow }),
+            VoxelModels.Floor("BoardMeadow", "B", 732, new[] { W.meadowLight }, null, 0f, W.flowerYellow, 0.3f),
+        };
+        m.wallTiles = new[]
+        {
+            VoxelModels.BoardRim("BoardMeadow", "A", 741, W.stoneLight, P.planks),
+            VoxelModels.BoardRim("BoardMeadow", "B", 742, W.stoneLight, P.planks),
+        };
+        m.pillars = new[] { VoxelModels.Rock("BM_Rock", 751, W.stoneLight, W.meadow) };
+        m.torches = new[] { VoxelModels.Brazier("BoardMeadow", P.flameOrange, orange) };
+        m.floorDecor = new[] { VoxelModels.FlowerPatch("BM_Flowers", 761, W.flowerBlue, W.flowerYellow), VoxelModels.TallGrass("BM_Grass", 762, W.wheat, W.flowerRed, W.flowerWhite) };
+        m.floorObstacles = new GameObject[0];
+        m.wallDecor = new GameObject[0];
+        m.exitDecor = null;
+        m.decorDensity = 1.2f; m.obstacleDensity = 0f; m.wallDecorChance = 0f;
+
+        var f = Asset<LevelStyle>($"{DataDir}/Styles/Style_BoardForest.asset", out _);
+        f.floorTiles = new[]
+        {
+            VoxelModels.Floor("BoardForest", "A", 771, new[] { W.forestFloor }),
+            VoxelModels.Floor("BoardForest", "B", 772, new[] { W.forestMoss }, null, 0f, P.moss, 0.3f),
+        };
+        f.wallTiles = new[]
+        {
+            VoxelModels.BoardRim("BoardForest", "A", 781, P.bark, P.moss),
+            VoxelModels.BoardRim("BoardForest", "B", 782, P.bark, P.moss),
+        };
+        f.pillars = new[] { VoxelModels.WorldTree("BF_Pine", 791, W.pine, W.pineDark, true), VoxelModels.Stump("BF_Stump") };
+        f.torches = new[] { VoxelModels.Brazier("BoardForest", P.flameGold, green) };
+        f.floorDecor = new[] { VoxelModels.Mushrooms("BF_Mushrooms", 795), VoxelModels.Roots("BF_Roots", 796) };
+        f.floorObstacles = new GameObject[0];
+        f.wallDecor = new GameObject[0];
+        f.exitDecor = null;
+        f.decorDensity = 1f; f.obstacleDensity = 0f; f.wallDecorChance = 0f;
+
+        Dirty(v, m, f);
+        p.boardVillage = v; p.boardMeadow = m; p.boardForest = f;
+    }
+
     private static GameObject MakeFloor(string name, Material mat)
     {
         var go = new GameObject(name);
@@ -642,75 +878,36 @@ public static class DungeonTemplateBuilder
     private class Data
     {
         public DungeonTheme theme;
-        public ClassDefinition[] classes;
-        public LevelDefinition[] levels;
-        public LevelDefinition prologue;
-        public ClassDefinition legend;
-        public EquipmentDefinition legendWeapon, legendArmor;
+        public WorldTheme world;
+        public TextAsset map;
+        public ClassDefinition[] classes, starters;
+        public ClassDefinition heir;
+        public TrainerDefinition[] trainers;
+        public LevelDefinition[] regions;
+        public ItemDefinition[] startPotions;
         public Story story;
     }
 
     private class Story
     {
-        public DialogueDefinition prologueIntro, prologueBossSighted, prologueBossHalf, prologueShatter,
-            floor1, floor2, floor3, bossEncounter, victory, relicSpotted, relicRecovered;
+        public DialogueDefinition intro, introAfterCards, finale;
     }
 
     private static Data CreateData(Prefabs p, Mats m)
     {
-        // --- Предметы ---
+        // --- Предметы (только расходники: оружия и пассивок больше нет) ---
         var heal = Item("HealthPotion", "Зелье лечения", "HP", "Восстанавливает 50 HP", new Color(1f, 0.2f, 0.25f), ItemKind.Consumable, ItemEffect.Heal, 50f, 0f, 20);
         var speed = Item("SpeedPotion", "Зелье скорости", "SPD", "+60% скорости на 6 с", new Color(0.3f, 0.9f, 1f), ItemKind.Consumable, ItemEffect.SpeedBoost, 1.6f, 6f, 15);
         var shield = Item("ShieldPotion", "Зелье щита", "SH", "-60% урона на 6 с", new Color(0.6f, 0.6f, 1f), ItemKind.Consumable, ItemEffect.Shield, 0.6f, 6f, 25);
         var bomb = Item("Bomb", "Бомба", "B", "Взрыв вокруг: 80 урона", new Color(1f, 0.55f, 0.15f), ItemKind.Consumable, ItemEffect.Bomb, 80f, 0f, 30);
-        var dmgUp = Item("DamageUp", "Руна силы", "DMG+", "+20% урона навсегда", new Color(1f, 0.3f, 0.6f), ItemKind.Passive, ItemEffect.DamageUp, 0.2f, 0f, 60);
-        var hpUp = Item("MaxHealthUp", "Сердце героя", "HP+", "+25 к макс. здоровью", new Color(1f, 0.45f, 0.45f), ItemKind.Passive, ItemEffect.MaxHealthUp, 25f, 0f, 50);
-        var asUp = Item("AttackSpeedUp", "Перчатки ярости", "AS+", "+15% скорости атаки", new Color(1f, 1f, 0.4f), ItemKind.Passive, ItemEffect.AttackSpeedUp, 0.15f, 0f, 55);
 
-        // --- Лут ---
-        var common = Table("Loot_Common", 0.18f, (heal, 6f), (speed, 2f), (shield, 2f), (bomb, 2f), (dmgUp, 0.5f), (hpUp, 0.5f), (asUp, 0.5f));
-        var chestLoot = Table("Loot_Chest", 1f, (heal, 3f), (shield, 2f), (bomb, 2f), (dmgUp, 1f), (hpUp, 1f), (asUp, 1f));
-        var bossLoot = Table("Loot_Boss", 1f, (dmgUp, 1f), (hpUp, 1f), (asUp, 1f));
+        // --- Лут: зелья роняют только сильные мобы (элита, голем, босс) ---
+        var common = Table("Loot_Common", 0.5f, true, (heal, 4f), (speed, 1f), (shield, 1f));
+        var strongLoot = Table("Loot_Strong", 0.8f, true, (heal, 4f), (speed, 2f), (shield, 2f), (bomb, 1f));
+        var bossLoot = Table("Loot_Boss", 1f, true, (heal, 2f), (shield, 1f), (speed, 1f));
+        var chestLoot = Table("Loot_Chest", 1f, true, (heal, 3f), (shield, 2f), (bomb, 2f));
 
-        // --- Классы ---
-        var warrior = Asset<ClassDefinition>($"{DataDir}/Classes/Warrior.asset", out bool cNew);
-        if (cNew)
-        {
-            warrior.displayName = "Воин";
-            warrior.description = "Ближний бой, много здоровья. Широкий удар мечом.";
-            warrior.color = new Color(0.85f, 0.3f, 0.25f);
-            warrior.maxHealth = 160f; warrior.moveSpeed = 6f;
-            warrior.attackStyle = AttackStyle.MeleeArc; warrior.attackDamage = 24f; warrior.attackCooldown = 0.45f; warrior.attackRange = 2.4f; warrior.attackArc = 140f;
-            warrior.abilityStyle = AbilityStyle.DashStrike; warrior.abilityName = "Рывок-сотрясение (оглушает)";
-            warrior.abilityCooldown = 5f; warrior.abilityDamageMultiplier = 2f; warrior.abilityRadius = 3.5f; warrior.abilityColor = new Color(3f, 1.2f, 0.4f);
-        }
-        var archer = Asset<ClassDefinition>($"{DataDir}/Classes/Archer.asset", out cNew);
-        if (cNew)
-        {
-            archer.displayName = "Лучник";
-            archer.description = "Дальний бой, быстрая стрельба. Держите дистанцию.";
-            archer.color = new Color(0.3f, 0.75f, 0.35f);
-            archer.maxHealth = 100f; archer.moveSpeed = 6.8f;
-            archer.attackStyle = AttackStyle.Projectile; archer.attackDamage = 16f; archer.attackCooldown = 0.32f; archer.projectileSpeed = 26f;
-            archer.abilityStyle = AbilityStyle.ArrowFan; archer.abilityName = "Веер из 5 стрел";
-            archer.abilityCooldown = 4f; archer.abilityDamageMultiplier = 1.2f; archer.abilityColor = new Color(1.5f, 2.5f, 1.2f);
-        }
-        archer.projectilePrefab = p.arrow;
-        var mage = Asset<ClassDefinition>($"{DataDir}/Classes/Mage.asset", out cNew);
-        if (cNew)
-        {
-            mage.displayName = "Маг";
-            mage.description = "Огненные шары со взрывом по области. Хрупкий.";
-            mage.color = new Color(0.35f, 0.4f, 0.95f);
-            mage.maxHealth = 85f; mage.moveSpeed = 6f;
-            mage.attackStyle = AttackStyle.ExplosiveProjectile; mage.attackDamage = 22f; mage.attackCooldown = 0.7f; mage.projectileSpeed = 15f; mage.explosionRadius = 2.5f;
-            mage.abilityStyle = AbilityStyle.FireRing; mage.abilityName = "Огненное кольцо";
-            mage.abilityCooldown = 6f; mage.abilityDamageMultiplier = 2.5f; mage.abilityRadius = 5.5f; mage.abilityColor = new Color(4f, 1.2f, 0.3f);
-        }
-        mage.projectilePrefab = p.fireball;
-        Dirty(warrior, archer, mage);
-
-        // --- Враги ---
+        // --- Мобы (часть колод NPC) ---
         var skeleton = Asset<EnemyDefinition>($"{DataDir}/Enemies/Skeleton.asset", out bool eNew);
         if (eNew)
         {
@@ -739,7 +936,7 @@ public static class DungeonTemplateBuilder
             golem.attackCooldown = 2.2f; golem.telegraphTime = 0.7f; golem.aggroRange = 10f;
             golem.goldMin = 5; golem.goldMax = 10; golem.spawnCost = 4;
         }
-        golem.prefab = p.golem; golem.lootTable = common;
+        golem.prefab = p.golem; golem.lootTable = strongLoot; golem.strong = true;
 
         var boss = Asset<EnemyDefinition>($"{DataDir}/Enemies/CryptLord.asset", out eNew);
         if (eNew)
@@ -752,65 +949,294 @@ public static class DungeonTemplateBuilder
         boss.prefab = p.boss; boss.lootTable = bossLoot; boss.minions = new[] { skeleton, archerE };
         Dirty(skeleton, archerE, golem, boss);
 
-        // --- Уровни ---
-        var l1 = Asset<LevelDefinition>($"{DataDir}/Levels/Level1_Crypt.asset", out bool lNew);
-        if (lNew)
+        // --- Оружие: только визуал в руке героя ---
+        const WeaponFamily Melee = WeaponFamily.Melee, Bow = WeaponFamily.Bow, Staff = WeaponFamily.Staff;
+        var sword = Visual("Sword", "Меч", Melee, p.sword);
+        var shortBow = Visual("ShortBow", "Короткий лук", Bow, p.shortBow);
+        var fireStaff = Visual("FireStaff", "Посох огня", Staff, p.fireStaff);
+        var dagger = Visual("Dagger", "Кинжал", Melee, p.dagger);
+        var mace = Visual("Mace", "Булава", Melee, p.mace);
+        var lute = Visual("Lute", "Лютня", Staff, p.lute);
+        var boneStaff = Visual("BoneStaff", "Костяной посох", Staff, p.boneStaff);
+        var druidStaff = Visual("DruidStaff", "Посох друида", Staff, p.druidStaff);
+
+        // --- Карты героев ---
+        var warrior = Hero("Warrior", out bool cNew);
+        if (cNew)
         {
-            l1.displayName = "Крипта";
-            l1.roomCount = 6; l1.roomSizeMin = new Vector2Int(6, 6); l1.roomSizeMax = new Vector2Int(10, 10);
-            l1.enemyBudgetPerRoom = 3; l1.shopChance = 0.5f; l1.chestChance = 0.5f;
-            LightingPreset(l1, 0);
+            warrior.displayName = "Воин";
+            warrior.description = "Ближний бой, много здоровья. Широкий удар мечом.";
+            warrior.color = new Color(0.85f, 0.3f, 0.25f);
+            warrior.maxHealth = 160f; warrior.moveSpeed = 6f;
+            warrior.attackStyle = AttackStyle.MeleeArc; warrior.attackDamage = 24f; warrior.attackCooldown = 0.45f; warrior.attackRange = 2.4f; warrior.attackArc = 140f;
+            warrior.abilityStyle = AbilityStyle.DashStrike; warrior.abilityName = "Рывок-сотрясение";
+            warrior.abilityCooldown = 5f; warrior.abilityDamageMultiplier = 2f; warrior.abilityRadius = 3.5f; warrior.abilityColor = new Color(3f, 1.2f, 0.4f);
         }
-        l1.enemyPool = new[] { skeleton, skeleton, archerE };
+        Card(warrior, CardRarity.Starter, 0, "Первая карта отца. Держит удар и врывается в гущу боя.", "Рывок вперёд и удар по площади, оглушает врагов.");
+        warrior.modelPrefab = p.warriorModel; warrior.weaponFamily = Melee; warrior.startingWeapon = sword;
 
-        var l2 = Asset<LevelDefinition>($"{DataDir}/Levels/Level2_Caves.asset", out lNew);
-        if (lNew)
+        var archer = Hero("Archer", out cNew);
+        if (cNew)
         {
-            l2.displayName = "Затопленные пещеры";
-            l2.roomCount = 8; l2.roomSizeMin = new Vector2Int(6, 6); l2.roomSizeMax = new Vector2Int(11, 11);
-            l2.enemyBudgetPerRoom = 4; l2.shopChance = 0.5f; l2.chestChance = 0.6f;
-            l2.enemyHealthMultiplier = 1.3f; l2.enemyDamageMultiplier = 1.2f;
-            LightingPreset(l2, 1);
+            archer.displayName = "Лучник";
+            archer.description = "Дальний бой, быстрая стрельба. Держите дистанцию.";
+            archer.color = new Color(0.3f, 0.75f, 0.35f);
+            archer.maxHealth = 100f; archer.moveSpeed = 6.8f;
+            archer.attackStyle = AttackStyle.Projectile; archer.attackDamage = 16f; archer.attackCooldown = 0.32f; archer.projectileSpeed = 26f;
+            archer.abilityStyle = AbilityStyle.ArrowFan; archer.abilityName = "Веер стрел";
+            archer.abilityCooldown = 4f; archer.abilityDamageMultiplier = 1.2f; archer.abilityColor = new Color(1.5f, 2.5f, 1.2f);
         }
-        l2.enemyPool = new[] { skeleton, archerE, golem };
+        Card(archer, CardRarity.Starter, 0, "Вторая карта отца. Быстрые стрелы издалека.", "Веер из 5 стрел перед собой.");
+        archer.modelPrefab = p.archerModel; archer.projectilePrefab = p.arrow; archer.weaponFamily = Bow; archer.startingWeapon = shortBow;
 
-        var l3 = Asset<LevelDefinition>($"{DataDir}/Levels/Level3_Lair.asset", out lNew);
-        if (lNew)
+        var mage = Hero("Mage", out cNew);
+        if (cNew)
         {
-            l3.displayName = "Логово Повелителя";
-            l3.roomCount = 8; l3.roomSizeMin = new Vector2Int(7, 7); l3.roomSizeMax = new Vector2Int(12, 12);
-            l3.enemyBudgetPerRoom = 5; l3.shopChance = 0.8f; l3.chestChance = 0.5f;
-            l3.enemyHealthMultiplier = 1.6f; l3.enemyDamageMultiplier = 1.4f;
-            LightingPreset(l3, 2);
+            mage.displayName = "Маг";
+            mage.description = "Огненные шары со взрывом по области. Хрупкий.";
+            mage.color = new Color(0.35f, 0.4f, 0.95f);
+            mage.maxHealth = 85f; mage.moveSpeed = 6f;
+            mage.attackStyle = AttackStyle.ExplosiveProjectile; mage.attackDamage = 22f; mage.attackCooldown = 0.7f; mage.projectileSpeed = 15f; mage.explosionRadius = 2.5f;
+            mage.abilityStyle = AbilityStyle.FireRing; mage.abilityName = "Огненное кольцо";
+            mage.abilityCooldown = 6f; mage.abilityDamageMultiplier = 2.5f; mage.abilityRadius = 5.5f; mage.abilityColor = new Color(4f, 1.2f, 0.3f);
         }
-        l3.enemyPool = new[] { skeleton, archerE, golem };
-        l3.boss = boss;
+        Card(mage, CardRarity.Shop, 130, "Огненные шары по площади. Хрупкий, но больно бьёт.", "Кольцо огня вокруг себя.");
+        mage.modelPrefab = p.mageModel; mage.projectilePrefab = p.fireball; mage.weaponFamily = Staff; mage.startingWeapon = fireStaff;
 
-        // Сюжет: подъём со дна обратно к тронному залу.
-        l1.displayName = "Яма отбросов";
-        l2.displayName = "Затопленные пещеры";
-        l3.displayName = "Тронный зал";
-
-        // Большие этажи (~2.2× комнат: 6/8/8 → 13/18/18): сетка слотов, старт в углу, выход в самом дальнем углу.
-        // Сложность растёт к выходу и плавно переходит в следующий этаж:
-        // HP: 1.0 → 1.3 | 1.3 → 1.63 | 1.6 → 2.0;  урон: 1.0 → 1.2 | 1.2 → 1.44 | 1.4 → 1.61.
-        ConfigureFloor(l1, new Vector2Int(5, 4), 13, 3, 1.0f, 1.0f, 0.30f, 0.20f, 1, new Vector2(0.6f, 1.4f));
-        ConfigureFloor(l2, new Vector2Int(6, 4), 18, 4, 1.3f, 1.2f, 0.25f, 0.20f, 2, new Vector2(0.7f, 1.5f));
-        ConfigureFloor(l3, new Vector2Int(6, 4), 18, 5, 1.6f, 1.4f, 0.25f, 0.15f, 3, new Vector2(0.8f, 1.5f));
-        Dirty(l1, l2, l3);
-
-        var prologue = Asset<LevelDefinition>($"{DataDir}/Levels/Level0_Prologue.asset", out lNew);
-        if (lNew)
+        var rogue = Hero("Rogue", out cNew);
+        if (cNew)
         {
-            prologue.displayName = "Тронный зал";
-            prologue.roomCount = 2; prologue.roomSizeMin = new Vector2Int(9, 9); prologue.roomSizeMax = new Vector2Int(12, 12);
-            prologue.enemyBudgetPerRoom = 0; prologue.shopChance = 0f; prologue.chestChance = 0f; prologue.pillarChance = 1f;
-            prologue.enemyHealthMultiplier = 3f; prologue.enemyDamageMultiplier = 0.4f; prologue.eliteChance = 0f;
-            LightingPreset(prologue, 3);
+            rogue.displayName = "Плут";
+            rogue.description = "Быстрые удары кинжалами, мало здоровья.";
+            rogue.color = new Color(0.25f, 0.8f, 0.75f);
+            rogue.maxHealth = 95f; rogue.moveSpeed = 7.2f;
+            rogue.attackStyle = AttackStyle.MeleeArc; rogue.attackDamage = 13f; rogue.attackCooldown = 0.25f; rogue.attackRange = 2f; rogue.attackArc = 100f;
+            rogue.abilityStyle = AbilityStyle.ShadowStep; rogue.abilityName = "Шаг тени";
+            rogue.abilityCooldown = 5f; rogue.abilityDamageMultiplier = 1.6f; rogue.abilityRadius = 3f; rogue.abilityColor = new Color(0.4f, 2.5f, 2.2f);
         }
-        prologue.enemyPool = new[] { skeleton };
-        prologue.boss = boss;
-        Dirty(prologue);
+        Card(rogue, CardRarity.Shop, 120, "Исчезает и бьёт в спину. Быстрый и хрупкий.", "Телепорт за спину ближайшего врага и двойной удар.");
+        rogue.modelPrefab = p.rogueModel; rogue.weaponFamily = Melee; rogue.startingWeapon = dagger;
+
+        var cleric = Hero("Cleric", out cNew);
+        if (cNew)
+        {
+            cleric.displayName = "Жрица";
+            cleric.description = "Булава и свет: лечит союзников.";
+            cleric.color = new Color(0.95f, 0.85f, 0.45f);
+            cleric.maxHealth = 120f; cleric.moveSpeed = 6f;
+            cleric.attackStyle = AttackStyle.MeleeArc; cleric.attackDamage = 18f; cleric.attackCooldown = 0.55f; cleric.attackRange = 2.3f; cleric.attackArc = 130f;
+            cleric.abilityStyle = AbilityStyle.HealAlly; cleric.abilityName = "Исцеляющий свет";
+            cleric.abilityCooldown = 8f; cleric.abilityDamageMultiplier = 1f; cleric.abilityRadius = 3.5f; cleric.abilityPower = 0.3f;
+            cleric.abilityColor = new Color(3f, 2.6f, 1f);
+        }
+        Card(cleric, CardRarity.Shop, 140, "Лечит самого раненого союзника, жжёт врагов светом.", "Лечит союзного героя на 30% HP и бьёт врагов вокруг.");
+        cleric.modelPrefab = p.clericModel; cleric.weaponFamily = Melee; cleric.startingWeapon = mace;
+
+        var paladin = Hero("Paladin", out cNew);
+        if (cNew)
+        {
+            paladin.displayName = "Паладин";
+            paladin.description = "Тяжёлый доспех и святой щит.";
+            paladin.color = new Color(1f, 0.8f, 0.35f);
+            paladin.maxHealth = 170f; paladin.moveSpeed = 5.6f;
+            paladin.attackStyle = AttackStyle.MeleeArc; paladin.attackDamage = 22f; paladin.attackCooldown = 0.5f; paladin.attackRange = 2.5f; paladin.attackArc = 150f;
+            paladin.abilityStyle = AbilityStyle.HolyShield; paladin.abilityName = "Святой щит";
+            paladin.abilityCooldown = 9f; paladin.abilityDamageMultiplier = 1f; paladin.abilityRadius = 4f; paladin.abilityDuration = 2f;
+            paladin.abilityColor = new Color(3f, 2.5f, 1.2f);
+        }
+        Card(paladin, CardRarity.Legendary, 0, "Защитник: прикрывает себя и друга неуязвимостью.", "2 с неуязвимости себе и ближайшему союзнику, отбрасывает врагов.");
+        paladin.modelPrefab = p.legendModel; paladin.weaponFamily = Melee; paladin.startingWeapon = sword;
+
+        var bard = Hero("Bard", out cNew);
+        if (cNew)
+        {
+            bard.displayName = "Бард";
+            bard.description = "Ноты-снаряды и вдохновляющая песнь.";
+            bard.color = new Color(0.95f, 0.45f, 0.85f);
+            bard.maxHealth = 95f; bard.moveSpeed = 6.4f;
+            bard.attackStyle = AttackStyle.Projectile; bard.attackDamage = 12f; bard.attackCooldown = 0.4f; bard.projectileSpeed = 20f;
+            bard.abilityStyle = AbilityStyle.Song; bard.abilityName = "Песнь отваги";
+            bard.abilityCooldown = 10f; bard.abilityDuration = 5f; bard.abilityPower = 0.2f; bard.abilityRadius = 14f;
+            bard.abilityColor = new Color(2.5f, 1f, 2.5f);
+        }
+        Card(bard, CardRarity.Legendary, 0, "Сам бьёт слабо, но делает сильнее всю команду.", "+20% скорости и урона всем союзным героям на 5 с.");
+        bard.modelPrefab = p.bardModel; bard.projectilePrefab = p.note; bard.weaponFamily = Staff; bard.startingWeapon = lute;
+
+        var druid = Hero("Druid", out cNew);
+        if (cNew)
+        {
+            druid.displayName = "Друид";
+            druid.description = "Семена-снаряды и цепкие корни.";
+            druid.color = new Color(0.45f, 0.8f, 0.3f);
+            druid.maxHealth = 115f; druid.moveSpeed = 6f;
+            druid.attackStyle = AttackStyle.Projectile; druid.attackDamage = 15f; druid.attackCooldown = 0.55f; druid.projectileSpeed = 18f;
+            druid.abilityStyle = AbilityStyle.Roots; druid.abilityName = "Корни";
+            druid.abilityCooldown = 7f; druid.abilityDamageMultiplier = 1.5f; druid.abilityRadius = 4f; druid.abilityDuration = 3f; druid.abilityPower = 0.5f;
+            druid.abilityColor = new Color(0.8f, 2.6f, 0.6f);
+        }
+        Card(druid, CardRarity.Legendary, 0, "Опутывает врагов корнями: медленные цели — лёгкие цели.", "Корни под врагом: замедление на 50% и урон 3 с.");
+        druid.modelPrefab = p.druidModel; druid.projectilePrefab = p.seed; druid.weaponFamily = Staff; druid.startingWeapon = druidStaff;
+
+        var necro = Hero("Necromancer", out cNew);
+        if (cNew)
+        {
+            necro.displayName = "Некромант";
+            necro.description = "Костяные стрелы и армия на время.";
+            necro.color = new Color(0.6f, 0.35f, 0.95f);
+            necro.maxHealth = 90f; necro.moveSpeed = 6f;
+            necro.attackStyle = AttackStyle.Projectile; necro.attackDamage = 15f; necro.attackCooldown = 0.5f; necro.projectileSpeed = 20f;
+            necro.abilityStyle = AbilityStyle.RaiseDead; necro.abilityName = "Поднять мёртвых";
+            necro.abilityCooldown = 12f; necro.summonCount = 2; necro.abilityDuration = 8f;
+            necro.abilityColor = new Color(1.6f, 0.6f, 3f);
+        }
+        Card(necro, CardRarity.Legendary, 0, "Сражается чужими руками: скелеты на его стороне.", "Поднимает 2 скелетов, они бьются за вас 8 с.");
+        necro.modelPrefab = p.necroModel; necro.projectilePrefab = p.boneBolt; necro.weaponFamily = Staff; necro.startingWeapon = boneStaff;
+        necro.summon = skeleton;
+
+        // ГГ в мире: не сражается сам (бьются карты), в колоду не входит.
+        var heir = Hero("Heir", out cNew);
+        if (cNew)
+        {
+            heir.displayName = "Наследник";
+            heir.description = "Сын игрока-легенды. Носит с собой коробку с игрой отца.";
+            heir.color = new Color(1f, 0.85f, 0.4f);
+            heir.maxHealth = 100f; heir.moveSpeed = 6.5f;
+        }
+        heir.rarity = CardRarity.Starter;
+        heir.modelPrefab = p.heirModel; heir.startingWeapon = null;
+        Dirty(warrior, archer, mage, rogue, cleric, paladin, bard, druid, necro, heir);
+
+        // --- Атмосфера регионов (день) и арены ---
+        var rVillage = Level("Region_Village", "Деревня Тихий Ручей", null, 0);
+        var rMeadow = Level("Region_Meadow", "Медовый луг", null, 1);
+        var rForest = Level("Region_Forest", "Шепчущий лес", null, 2);
+        var aVillage = Level("Arena_Village", "Доска: деревня", p.boardVillage, 0);
+        var aMeadow = Level("Arena_Meadow", "Доска: луг", p.boardMeadow, 1);
+        var aForest = Level("Arena_Forest", "Доска: лес", p.boardForest, 2);
+        var aFinal = Level("Arena_Final", "Последняя партия", p.throne, 3);
+
+        // --- Тренеры: сложность растёт по маршруту ---
+        var v = p.villagers;
+        var t0 = Trainer("T0_Tim", v[0], aVillage, t =>
+        {
+            t.displayName = "Тим"; t.title = "Сосед"; t.color = new Color(0.55f, 0.85f, 0.45f); t.voicePitch = 1.35f; t.region = 0;
+            t.heroes = new[] { H(warrior, 1) };
+            t.aiSkill = 0.3f; t.rewardGold = 20; t.rewardXp = 50f;
+            t.challengeLines = new[] { "Эй, {hero}! Это у тебя коробка отца? Сыграем! Я тоже кое-чему научился!" };
+            t.playerLostLines = new[] { "Ха! Вот это партия! Иди потренируйся и приходи ещё — я подожду." };
+            t.playerWonLines = new[] { "Ну ты даёшь! Играешь прямо как твой отец." };
+            t.afterLines = new[] { "Марта у пруда говорит, что она сильнее всех в деревне. Проверь!" };
+        });
+        var t1 = Trainer("T1_Marta", v[1], aVillage, t =>
+        {
+            t.displayName = "Марта"; t.title = "Пастушка"; t.color = new Color(0.9f, 0.6f, 0.4f); t.voicePitch = 1.2f; t.region = 0;
+            t.heroes = new[] { H(archer, 2) };
+            t.mobs = new[] { Mob(skeleton, 2) };
+            t.aiSkill = 0.4f; t.rewardGold = 30; t.rewardXp = 80f;
+            t.challengeLines = new[] { "Твой отец обыграл меня трижды. Посмотрим, как с этим справишься ты!", "Мои скелетики уже на доске." };
+            t.playerLostLines = new[] { "Не расстраивайся. Иди тренируйся, а потом — реванш!" };
+            t.playerWonLines = new[] { "Хм. Неплохо. Староста Борис будет рад сыграть с тобой." };
+            t.afterLines = new[] { "Борис сидит у ворот на луг. Без победы над ним туда никого не пускают." };
+        });
+        var t2 = Trainer("T2_Boris", v[2], aVillage, t =>
+        {
+            t.displayName = "Староста Борис"; t.title = "Хранитель ворот"; t.color = new Color(1f, 0.75f, 0.35f); t.voicePitch = 0.75f; t.region = 0;
+            t.heroes = new[] { H(warrior, 4), H(mage, 3) };
+            t.mobs = new[] { Mob(skeleton, 1, true) };
+            t.aiSkill = 0.55f; t.rewardGold = 80; t.rewardXp = 150f;
+            t.isRegionBoss = true;
+            t.challengeLines = new[] { "Значит, ты — сын того самого игрока. Ворота на луг открываются только сильным.", "Покажи, чему ты научился!" };
+            t.playerLostLines = new[] { "Рано тебе на луг. Иди тренируйся с соседями, потом возвращайся." };
+            t.playerWonLines = new[] { "Хорошая партия! Ворота открыты.", "И вот — возьми карту из моей коллекции. Твой отец когда-то подарил мне её." };
+            t.afterLines = new[] { "На лугу играют всерьёз. Пастух Ефим, травница Агата, охотник Святослав — а за ними мельник Гордей." };
+        });
+        var t3 = Trainer("T3_Efim", v[3], aMeadow, t =>
+        {
+            t.displayName = "Пастух Ефим"; t.color = new Color(0.95f, 0.85f, 0.4f); t.voicePitch = 0.9f; t.region = 1;
+            t.heroes = new[] { H(rogue, 4), H(archer, 3) };
+            t.aiSkill = 0.5f; t.rewardGold = 45; t.rewardXp = 120f;
+            t.challengeLines = new[] { "Стой-стой! На лугу без партии не ходят. Мой Плут быстрее ветра!" };
+            t.playerLostLines = new[] { "Овцы и те шустрее. Иди потренируйся, приходи потом." };
+            t.playerWonLines = new[] { "Ловко! Видать, отцовская кровь." };
+            t.afterLines = new[] { "Плутов продают в деревенской лавке. Полезная карта, советую." };
+        });
+        var t4 = Trainer("T4_Agata", v[4], aMeadow, t =>
+        {
+            t.displayName = "Травница Агата"; t.color = new Color(0.5f, 0.85f, 0.5f); t.voicePitch = 1.1f; t.region = 1;
+            t.heroes = new[] { H(cleric, 5), H(warrior, 4) };
+            t.mobs = new[] { Mob(archerE, 2) };
+            t.aiSkill = 0.55f; t.rewardGold = 50; t.rewardXp = 140f;
+            t.challengeLines = new[] { "Мои травы лечат, а моя Жрица — тем более. Сыграем, юноша?" };
+            t.playerLostLines = new[] { "Синяки заживут. Иди тренируйся и возвращайся." };
+            t.playerWonLines = new[] { "Ох! Даже Жрица не успела. Молодец." };
+            t.afterLines = new[] { "Против Жрицы бей того, кого она лечит, — так быстрее." };
+        });
+        var t5 = Trainer("T5_Svyatoslav", v[5], aMeadow, t =>
+        {
+            t.displayName = "Охотник Святослав"; t.color = new Color(0.7f, 0.55f, 0.35f); t.voicePitch = 0.8f; t.region = 1;
+            t.heroes = new[] { H(archer, 6), H(rogue, 5) };
+            t.mobs = new[] { Mob(golem, 1) };
+            t.aiSkill = 0.6f; t.rewardGold = 60; t.rewardXp = 170f;
+            t.challengeLines = new[] { "Я тебя давно выследил. Посмотрим, как ты бегаешь от моих стрел — и от голема." };
+            t.playerLostLines = new[] { "Добыча ушла... в смысле, ты проиграл. Иди тренируйся." };
+            t.playerWonLines = new[] { "Хорошая охота. Признаю." };
+            t.afterLines = new[] { "Голем роняет зелья, если его одолеть. Сильные враги — щедрые враги." };
+        });
+        var t6 = Trainer("T6_Gordey", v[6], aMeadow, t =>
+        {
+            t.displayName = "Мельник Гордей"; t.title = "Хозяин луга"; t.color = new Color(0.95f, 0.95f, 0.85f); t.voicePitch = 0.7f; t.region = 1;
+            t.heroes = new[] { H(warrior, 7), H(cleric, 6), H(mage, 6), H(archer, 6) };
+            t.aiSkill = 0.7f; t.rewardGold = 120; t.rewardXp = 260f;
+            t.isRegionBoss = true;
+            t.challengeLines = new[] { "Мельница мелет, а я играю. Четыре карты против твоих двух — честно? Твой отец справлялся.", "К доске!" };
+            t.playerLostLines = new[] { "Перемолол. Иди тренируйся, мельница никуда не денется." };
+            t.playerWonLines = new[] { "Вот это да! Лес открыт для тебя.", "Возьми карту — такие на дороге не валяются." };
+            t.afterLines = new[] { "В лесу видели странника в маске. Играет так, будто знает все карты наперёд." };
+        });
+        var t7 = Trainer("T7_Velimir", v[7], aForest, t =>
+        {
+            t.displayName = "Лесник Велимир"; t.color = new Color(0.4f, 0.7f, 0.4f); t.voicePitch = 0.75f; t.region = 2;
+            t.heroes = new[] { H(rogue, 8), H(mage, 8) };
+            t.mobs = new[] { Mob(archerE, 2), Mob(golem, 1) };
+            t.aiSkill = 0.7f; t.rewardGold = 80; t.rewardXp = 230f;
+            t.challengeLines = new[] { "Лес не любит чужаков. Докажи, что ты свой." };
+            t.playerLostLines = new[] { "Лес тебя не принял. Иди тренируйся и возвращайся." };
+            t.playerWonLines = new[] { "Лес признал тебя. Проходи." };
+            t.afterLines = new[] { "Ведунья Ярина живёт у старого дуба. Её карты... не совсем живые." };
+        });
+        var t8 = Trainer("T8_Yarina", v[8], aForest, t =>
+        {
+            t.displayName = "Ведунья Ярина"; t.color = new Color(0.7f, 0.45f, 0.95f); t.voicePitch = 1.05f; t.region = 2;
+            t.heroes = new[] { H(necro, 9), H(cleric, 9), H(bard, 8) };
+            t.aiSkill = 0.75f; t.rewardGold = 90; t.rewardXp = 260f;
+            t.challengeLines = new[] { "Я видела тебя в отваре. Сыграем — и узнаешь, что видела я." };
+            t.playerLostLines = new[] { "Отвар не врёт: ещё рано. Иди тренируйся." };
+            t.playerWonLines = new[] { "Вот и сбылось. Тот, в маске, ждёт тебя на поляне." };
+            t.afterLines = new[] { "Странник в маске говорил о сыне, который придёт с его коробкой..." };
+        });
+        var t9 = Trainer("T9_Stranger", v[9], aFinal, t =>
+        {
+            t.displayName = "Незнакомец в маске"; t.title = "???"; t.color = new Color(0.85f, 0.7f, 0.35f); t.voicePitch = 0.65f; t.region = 2;
+            t.heroes = new[] { H(paladin, 11), H(necro, 10), H(druid, 10), H(mage, 10) };
+            t.mobs = new[] { new TrainerDefinition.MobSpec { enemy = boss, count = 1, healthMul = 0.35f, damageMul = 0.7f } };
+            t.aiSkill = 0.8f; t.rewardGold = 200; t.rewardXp = 400f;
+            t.isRegionBoss = true;
+            t.challengeLines = new[] { "Ты прошёл деревню, луг и лес. Каждый игрок в округе сыграл с тобой.", "Осталась последняя партия. Самая важная." };
+            t.playerLostLines = new[] { "Не сегодня. Иди тренируйся — я подожду. Я умею ждать." };
+            t.playerWonLines = new[] { "...Ты вырос. Возьми любую карту из моих — она твоя по праву." };
+            t.afterLines = new[] { "Пойдём домой, сын. Сыграем ещё — дома." };
+        });
+        // Связи между тренерами и награды-карты проставляются при каждой сборке.
+        t0.requires = new TrainerDefinition[0];
+        t1.requires = new[] { t0 };
+        t2.requires = new[] { t1 };
+        t6.requires = new[] { t3, t4, t5 };
+        t9.requires = new[] { t7, t8 };
+        t2.bossChoices = new[] { paladin, bard };
+        t6.bossChoices = new[] { druid, bard };
+        t9.bossChoices = new[] { necro, paladin, druid, bard };
+        var trainers = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
+        Dirty(trainers);
 
         // --- Тема ---
         var theme = Asset<DungeonTheme>($"{DataDir}/DungeonTheme.asset", out _);
@@ -826,110 +1252,81 @@ public static class DungeonTemplateBuilder
         theme.chest = p.chest;
         theme.goldPickup = p.gold;
         theme.itemPickup = p.item;
-        theme.shopPool = new[] { heal, speed, shield, bomb, dmgUp, hpUp, asUp };
+        theme.shopPool = new[] { heal, speed, shield, bomb };
         theme.chestLoot = chestLoot;
         theme.vfxMaterial = m.vfx;
         theme.ghostMaterial = VoxelModels.P.ghost;
-
-        // --- Снаряжение ---
-        const WeaponFamily Melee = WeaponFamily.Melee, Bow = WeaponFamily.Bow, Staff = WeaponFamily.Staff;
-        var sword = Weapon("Sword", "Меч", "Меч", Melee, AttackStyle.MeleeArc, 24f, 0.45f, 2.4f, 140f, null, 0f, 0f, 0, 0f, 0f, DamageElement.Physical, 0f, 0f, 40, p.sword);
-        var axe = Weapon("Axe", "Топор", "Топор", Melee, AttackStyle.MeleeArc, 32f, 0.65f, 2.5f, 210f, null, 0f, 0f, 0, 0f, 0f, DamageElement.Physical, 0f, 0f, 45, p.axe);
-        var hammer = Weapon("Hammer", "Молот", "Молот", Melee, AttackStyle.MeleeArc, 48f, 1f, 2.7f, 130f, null, 0f, 0f, 0, 0.6f, 0f, DamageElement.Physical, 0f, 0f, 50, p.hammer);
-        var shortBow = Weapon("ShortBow", "Короткий лук", "Лук", Bow, AttackStyle.Projectile, 14f, 0.28f, 0f, 0f, p.arrow, 26f, 0f, 0, 0f, 0f, DamageElement.Physical, 0f, 0f, 40, p.shortBow);
-        var longBow = Weapon("LongBow", "Длинный лук", "Дл.лук", Bow, AttackStyle.Projectile, 26f, 0.55f, 0f, 0f, p.arrow, 34f, 0f, 1, 0f, 0f, DamageElement.Physical, 0f, 0f, 45, p.longBow);
-        var crossbow = Weapon("Crossbow", "Арбалет", "Арбал.", Bow, AttackStyle.Projectile, 36f, 0.85f, 0f, 0f, p.arrow, 30f, 0f, 0, 0f, 0.1f, DamageElement.Physical, 0f, 0f, 50, p.crossbow);
-        var fireStaff = Weapon("FireStaff", "Посох огня", "Посох", Staff, AttackStyle.ExplosiveProjectile, 22f, 0.7f, 0f, 0f, p.fireball, 15f, 2.5f, 0, 0f, 0f, DamageElement.Fire, 6f, 0f, 40, p.fireStaff);
-        var sparkWand = Weapon("SparkWand", "Жезл искр", "Жезл", Staff, AttackStyle.Projectile, 11f, 0.22f, 0f, 0f, p.spark, 24f, 0f, 0, 0f, 0f, DamageElement.Lightning, 0f, 0f, 45, p.sparkWand);
-        var stormStaff = Weapon("StormStaff", "Посох бури", "Буря", Staff, AttackStyle.ExplosiveProjectile, 32f, 1.15f, 0f, 0f, p.storm, 12f, 3.5f, 0, 0f, 0f, DamageElement.Lightning, 0f, 0.35f, 50, p.stormStaff);
-        var leather = ArmorDef("LeatherArmor", "Кожаный доспех", "Кожа", 0.1f, 0f, 1.05f, 35, p.leatherArmor);
-        var chain = ArmorDef("ChainArmor", "Кольчуга", "Кольч.", 0.2f, 20f, 1f, 45, p.chainArmor);
-        var plate = ArmorDef("PlateArmor", "Латы", "Латы", 0.35f, 40f, 0.9f, 55, p.plateArmor);
-
-        // --- Легенда (герой пролога) и её реликвии ---
-        var legendBlade = Weapon("LegendBlade", "Клинок Легенды", "Клинок", Melee, AttackStyle.MeleeArc, 130f, 0.32f, 3.6f, 240f, null, 0f, 0f, 0, 0.3f, 0.25f, DamageElement.Fire, 25f, 0f, 999, p.sword);
-        var legendArmor = ArmorDef("LegendArmor", "Доспех Легенды", "Легенда", 0.3f, 60f, 1.05f, 300, p.plateArmor);
-        var flameSword = Weapon("FlameSword", "Пламенный клинок", "Пламя", Melee, AttackStyle.MeleeArc, 34f, 0.45f, 2.6f, 160f, null, 0f, 0f, 0, 0f, 0.05f, DamageElement.Fire, 8f, 0f, 150, p.sword);
-        var dawnBow = Weapon("DawnBow", "Лук Зари", "Заря", Bow, AttackStyle.Projectile, 24f, 0.3f, 0f, 0f, p.arrow, 30f, 0f, 1, 0f, 0.1f, DamageElement.Physical, 0f, 0f, 150, p.longBow);
-        var novaStaff = Weapon("NovaStaff", "Посох Сверхновой", "Нова", Staff, AttackStyle.ExplosiveProjectile, 30f, 0.65f, 0f, 0f, p.fireball, 16f, 3.2f, 0, 0f, 0f, DamageElement.Fire, 8f, 0f, 150, p.fireStaff);
-
-        var legend = Asset<ClassDefinition>($"{DataDir}/Classes/Legend.asset", out cNew);
-        if (cNew)
-        {
-            legend.displayName = "Легенда";
-            legend.description = "Всемогущий герой пролога. В лобби не выбирается.";
-            legend.color = new Color(1f, 0.8f, 0.35f);
-            legend.maxHealth = 2500f; legend.moveSpeed = 7.5f;
-            legend.attackStyle = AttackStyle.MeleeArc; legend.attackDamage = 130f; legend.attackCooldown = 0.32f; legend.attackRange = 3.6f; legend.attackArc = 240f;
-            legend.abilityStyle = AbilityStyle.FireRing; legend.abilityName = "Сверхновая";
-            legend.abilityCooldown = 2.5f; legend.abilityDamageMultiplier = 3f; legend.abilityRadius = 7f; legend.abilityColor = new Color(5f, 3f, 0.8f);
-        }
-        legend.weaponFamily = Melee; legend.startingWeapon = legendBlade;
-        Dirty(legend);
-
-        l1.relicPool = new[] { legendArmor };
-        l2.relicPool = new[] { flameSword, dawnBow, novaStaff };
-        l3.relicPool = new EquipmentDefinition[0];
-        Dirty(l1, l2, l3);
-
-        l1.style = p.pit; l2.style = p.ruins; l3.style = p.throne; prologue.style = p.throneGold;
-        // Атмосфера под стиль этажа (проставляется при каждом Build Template).
-        LightingPreset(l1, 0); LightingPreset(l2, 1); LightingPreset(l3, 2); LightingPreset(prologue, 3);
-        Dirty(l1, l2, l3, prologue);
-
-        warrior.modelPrefab = p.warriorModel; archer.modelPrefab = p.archerModel; mage.modelPrefab = p.mageModel;
-        // Имена осколков в диалогах: невыбранный класс идёт рядом призраком и говорит свои реплики.
-        warrior.soulSpeaker = Might.name; archer.soulSpeaker = Aim.name; mage.soulSpeaker = Magic.name;
-        legend.modelPrefab = p.legendModel;
-        Dirty(legend);
-        warrior.weaponFamily = Melee; warrior.startingWeapon = sword;
-        archer.weaponFamily = Bow; archer.startingWeapon = shortBow;
-        mage.weaponFamily = Staff; mage.startingWeapon = fireStaff;
-        Dirty(warrior, archer, mage);
-
-        // --- Дары ---
-        Color any = new Color(1f, 0.85f, 0.45f), wc = new Color(1f, 0.45f, 0.35f), ac = new Color(0.45f, 1f, 0.5f), mc = new Color(0.55f, 0.65f, 1f);
-        var perks = new[]
-        {
-            Perk("Vampirism", "Вампиризм", "ВАМП", "5% нанесённого урона лечит вас", null, 3, any, PerkEffect.StatBonus, 0f, StatType.Lifesteal, 0.05f),
-            Perk("SecondWind", "Второе дыхание", "ВДОХ", "Раз за этаж: вместо падения встаёте с 30% HP", null, 1, any, PerkEffect.SecondWind, 0f),
-            Perk("DashStrike", "Удар рывком", "РЫВОК", "Рывок наносит урон вокруг в конце", null, 2, any, PerkEffect.DashStrike, 0.8f),
-            Perk("Thorns", "Шипы", "ШИПЫ", "Атакующие вас получают 12 урона", null, 3, any, PerkEffect.StatBonus, 0f, StatType.Thorns, 12f),
-            Perk("QuickAbility", "Быстрое умение", "КД", "−20% перезарядки умения", null, 2, any, PerkEffect.StatBonus, 0f, StatType.AbilityCooldown, 0.2f),
-            Perk("Greed", "Жадность", "ЗОЛОТО", "+35% золота с врагов", null, 2, any, PerkEffect.StatBonus, 0f, StatType.GoldFind, 0.35f),
-            Perk("Toughness", "Закалка", "ЗАКАЛ", "+30 к максимальному здоровью", null, 3, any, PerkEffect.StatBonus, 0f, StatType.MaxHealth, 30f),
-
-            Perk("Shockwave", "Ударная волна", "ВОЛНА", "Каждый 3-й удар выпускает пробивающую волну", warrior, 2, wc, PerkEffect.Shockwave, 0.8f),
-            Perk("WideSwing", "Широкий замах", "ЗАМАХ", "+50° дуги и +20% дальности удара", warrior, 2, wc, PerkEffect.StatBonus, 0f, StatType.ArcBonus, 50f, StatType.RangeBonus, 0.2f),
-            Perk("Rage", "Ярость", "ЯРОСТЬ", "+40% урона, когда здоровья меньше 40%", warrior, 2, wc, PerkEffect.Rage, 0.4f),
-            Perk("StunStrikes", "Оглушающие удары", "ОГЛУШ", "Удары оглушают врагов на 0.35 с", warrior, 2, wc, PerkEffect.StatBonus, 0f, StatType.StunOnHit, 0.35f),
-
-            Perk("ExtraArrow", "Дополнительная стрела", "+СТРЕЛА", "+1 стрела в залпе (веером)", archer, 3, ac, PerkEffect.StatBonus, 0f, StatType.ExtraProjectiles, 1f),
-            Perk("Pierce", "Пронзание", "ПРОНЗ", "Стрелы пробивают ещё одну цель", archer, 3, ac, PerkEffect.StatBonus, 0f, StatType.Pierce, 1f),
-            Perk("ExplosiveArrows", "Взрывные стрелы", "ВЗРЫВ", "Стрелы взрываются при попадании", archer, 1, ac, PerkEffect.StatBonus, 0f, StatType.ExplosionFlat, 1.4f),
-            Perk("Precision", "Меткость", "КРИТ", "+15% шанса крита, +30% крит. урона", archer, 2, ac, PerkEffect.StatBonus, 0f, StatType.CritChance, 0.15f, StatType.CritDamage, 0.3f),
-
-            Perk("FireAttacks", "Огненные атаки", "ОГОНЬ", "Атаки поджигают: 8 урона в секунду", mage, 3, mc, PerkEffect.StatBonus, 0f, StatType.BurnDps, 8f),
-            Perk("BigExplosion", "Большой взрыв", "РАДИУС", "+35% радиуса взрывов", mage, 2, mc, PerkEffect.StatBonus, 0f, StatType.ExplosionRadius, 0.35f),
-            Perk("ChainLightning", "Цепная молния", "МОЛНИЯ", "Попадания бьют молнией 2 врагов рядом", mage, 2, mc, PerkEffect.ChainLightning, 0.5f),
-            Perk("DoubleCast", "Двойной каст", "×2", "+1 снаряд в каждой атаке", mage, 2, mc, PerkEffect.StatBonus, 0f, StatType.ExtraProjectiles, 1f),
-        };
-
         theme.lootSettings = Asset<LootSettings>($"{DataDir}/Loot/LootSettings.asset", out _);
-        theme.weapons = new[] { sword, axe, hammer, shortBow, longBow, crossbow, fireStaff, sparkWand, stormStaff };
-        theme.armors = new[] { leather, chain, plate };
-        theme.perks = perks;
+        theme.weapons = new EquipmentDefinition[0];
+        theme.armors = new EquipmentDefinition[0];
+        theme.perks = new PerkDefinition[0];
         theme.equipmentPickup = p.equipmentPickup;
         theme.shockwaveProjectile = p.shockwave;
         theme.particleMaterial = m.particle;
+        theme.arenaTable = p.table;
+        theme.dice = p.dice;
+        theme.cardModel = p.card;
+        theme.heroModel = p.heirModel;
         Dirty(theme);
 
         return new Data
         {
-            theme = theme, classes = new[] { warrior, archer, mage }, levels = new[] { l1, l2, l3 },
-            prologue = prologue, legend = legend, legendWeapon = legendBlade, legendArmor = legendArmor,
+            theme = theme,
+            world = p.world,
+            map = AssetDatabase.LoadAssetAtPath<TextAsset>(MapPath),
+            classes = new[] { warrior, archer, mage, rogue, cleric, paladin, bard, druid, necro },
+            starters = new[] { warrior, archer },
+            heir = heir,
+            trainers = trainers,
+            regions = new[] { rVillage, rMeadow, rForest },
+            startPotions = new[] { heal, heal },
             story = CreateStory()
         };
+    }
+
+    private static ClassDefinition Hero(string file, out bool created) => Asset<ClassDefinition>($"{DataDir}/Classes/{file}.asset", out created);
+
+    private static void Card(ClassDefinition c, CardRarity rarity, int price, string tagline, string ability)
+    {
+        c.rarity = rarity;
+        if (price > 0) c.price = price;
+        if (string.IsNullOrEmpty(c.tagline)) c.tagline = tagline;
+        if (string.IsNullOrEmpty(c.abilityDescription)) c.abilityDescription = ability;
+    }
+
+    private static EquipmentDefinition Visual(string file, string name, WeaponFamily family, GameObject visual)
+    {
+        var e = Asset<EquipmentDefinition>($"{DataDir}/Equipment/{file}.asset", out bool created);
+        if (created) { e.displayName = name; e.shortName = name; e.slot = EquipmentSlot.Weapon; e.family = family; }
+        e.visualPrefab = visual;
+        Dirty(e);
+        return e;
+    }
+
+    private static TrainerDefinition.HeroSpec H(ClassDefinition c, int level) => new TrainerDefinition.HeroSpec { hero = c, level = level };
+
+    private static TrainerDefinition.MobSpec Mob(EnemyDefinition e, int count, bool elite = false) =>
+        new TrainerDefinition.MobSpec { enemy = e, count = count, elite = elite };
+
+    /// <summary>Тренер: команда, реплики и награда задаются один раз; модель и арена — при каждой сборке.</summary>
+    private static TrainerDefinition Trainer(string file, GameObject model, LevelDefinition arena, System.Action<TrainerDefinition> init)
+    {
+        var t = Asset<TrainerDefinition>($"{DataDir}/Trainers/{file}.asset", out bool created);
+        if (created) init(t);
+        t.modelPrefab = model;
+        t.arena = arena;
+        Dirty(t);
+        return t;
+    }
+
+    private static LevelDefinition Level(string file, string name, LevelStyle style, int preset)
+    {
+        var l = Asset<LevelDefinition>($"{DataDir}/Levels/{file}.asset", out bool created);
+        if (created) l.displayName = name;
+        l.style = style;
+        l.enemyPool = new EnemyDefinition[0];
+        Daylight(l, preset);
+        return l;
     }
 
     // =====================================================================
@@ -943,55 +1340,32 @@ public static class DungeonTemplateBuilder
         public Speaker(string n, Color c, float p) { name = n; color = c; pitch = p; }
     }
 
-    private static readonly Speaker Legend = new Speaker("Легенда", new Color(1f, 0.8f, 0.35f), 0.9f);
-    private static readonly Speaker Lord = new Speaker("Повелитель склепа", new Color(1f, 0.32f, 0.25f), 0.55f);
-    private static readonly Speaker Voice = new Speaker("Голос сверху", new Color(0.85f, 0.35f, 0.3f), 0.5f);
-    private static readonly Speaker Might = new Speaker("Осколок силы", new Color(1f, 0.5f, 0.4f), 0.8f);
-    private static readonly Speaker Aim = new Speaker("Осколок меткости", new Color(0.45f, 1f, 0.5f), 1.2f);
-    private static readonly Speaker Magic = new Speaker("Осколок магии", new Color(0.55f, 0.7f, 1f), 1f);
+    private static readonly Speaker Mom = new Speaker("Мама", new Color(1f, 0.6f, 0.55f), 1.15f);
+    private static readonly Speaker HeroSp = new Speaker("Наследник", new Color(1f, 0.85f, 0.4f), 1.05f);
+    private static readonly Speaker Letter = new Speaker("Письмо отца", new Color(0.95f, 0.88f, 0.7f), 0.85f);
+    private static readonly Speaker Father = new Speaker("Отец", new Color(0.85f, 0.7f, 0.35f), 0.7f);
 
     private static Story CreateStory()
     {
         return new Story
         {
-            prologueIntro = Dialogue("Prologue_Intro", DialogueMode.Modal,
-                (Legend, "Последний зал. Последний босс. Сундуки вскрыты, ловушки обезврежены..."),
-                (Legend, "Честно? Даже скучно.")),
-            prologueBossSighted = Dialogue("Prologue_BossSighted", DialogueMode.Bark,
-                (Lord, "А, герой. Опять. Каждый век одно и то же.")),
-            prologueBossHalf = Dialogue("Prologue_BossHalf", DialogueMode.Bark,
-                (Lord, "Ты хоть знаешь, сколько стоит ремонт этого трона?!"),
-                (Legend, "Пришли счёт моему казначею.")),
-            prologueShatter = Dialogue("Prologue_Shatter", DialogueMode.ModalLive,
-                (Lord, "ХВАТИТ!"),
-                (Lord, "Приходите, бьёте, выносите сокровища... НАДОЕЛИ!"),
-                (Lord, "Начните. С. НАЧАЛА!"),
-                (Legend, "Погоди, это что, люк?.."),
-                (Lord, "РАСКОЛ!")),
-            floor1 = Dialogue("Floor1_Intro", DialogueMode.Modal,
-                (Might, "Ох... Где мы? И почему я — только треть себя?"),
-                (Magic, "На самом дне. Сюда Повелитель сбрасывает мусор. И, похоже, героев."),
-                (Voice, "Добро пожаловать в Яму отбросов! Ваши вещички я раздал местным. Носят — не жалуются!"),
-                (Aim, "Значит, наверх. Этаж за этажом. И заберём своё.")),
-            floor2 = Dialogue("Floor2_Intro", DialogueMode.Bark,
-                (Voice, "Ещё живы?! Ладно. Перестрою подземелье — заблудитесь!"),
-                (Magic, "Он каждый раз двигает комнаты. Нервничает.")),
-            floor3 = Dialogue("Floor3_Intro", DialogueMode.Bark,
-                (Voice, "Вы что, серьёзно лезете обратно? ОХРАНА!"),
-                (Might, "Знакомый зал. В прошлый раз мы были тут... целыми.")),
-            bossEncounter = Dialogue("Boss_Encounter", DialogueMode.Modal,
-                (Lord, "Опять вы. Только теперь — по кусочкам."),
-                (Might, "Верни наш шмот, и разойдёмся."),
-                (Lord, "Никогда! Это теперь МОЯ коллекция!")),
-            victory = Dialogue("Victory", DialogueMode.Modal,
-                (Lord, "Ладно! ЛАДНО! Забирайте свой хлам и уходите через парадную!"),
-                (Magic, "Можем снова слиться в одного героя..."),
-                (Aim, "...Или нет. Втроём веселее."),
-                (Might, "Согласен. И лут делить интереснее.")),
-            relicSpotted = Dialogue("Relic_Spotted", DialogueMode.Bark,
-                (Might, "Эй! Этот {enemy} нацепил наш {item}!")),
-            relicRecovered = Dialogue("Relic_Recovered", DialogueMode.Bark,
-                (Magic, "{item} снова наш! Правда, сила в нём едва теплится."))
+            intro = Dialogue("Intro_Box", DialogueMode.Modal,
+                (Mom, "Проснулся? Сегодня ровно год, как отец ушёл в Шепчущий лес."),
+                (Mom, "Он оставил тебе коробку. Велел отдать, когда ты будешь готов."),
+                (HeroSp, "Это же его настольная игра! Он никому не давал её трогать."),
+                (Letter, "«Если ты читаешь это — пора. В коробке две мои первые карты: Воин и Лучник.»"),
+                (Letter, "«Каждый в округе хоть раз играл со мной. Сыграй и ты с каждым — так ты найдёшь дорогу ко мне.»")),
+            introAfterCards = Dialogue("Intro_AfterCards", DialogueMode.Modal,
+                (HeroSp, "Воин и Лучник... Карты будто тёплые."),
+                (Mom, "Начни с Тима, соседского мальчишки. Он вечно крутится у колодца."),
+                (Mom, "А в лавке на площади торгуют зельями и картами. Удачи, сынок.")),
+            finale = Dialogue("Finale_Father", DialogueMode.Modal,
+                (Father, "Ты прошёл весь путь. Каждый игрок в округе это подтвердил."),
+                (HeroSp, "Отец?! Под маской был ты?"),
+                (Father, "Я должен был убедиться, что игра в надёжных руках. Она больше, чем просто карты."),
+                (Father, "Деревня, луг, лес... В каждой партии — частичка тех, кто играл до нас."),
+                (HeroSp, "Тогда сыграем ещё. Только теперь без масок."),
+                (Father, "Договорились. Пойдём домой — мама наверняка испекла пирог."))
         };
     }
 
@@ -1010,53 +1384,6 @@ public static class DungeonTemplateBuilder
             Dirty(d);
         }
         return d;
-    }
-
-    private static EquipmentDefinition Weapon(string file, string name, string shortName, WeaponFamily family, AttackStyle style,
-        float damage, float cooldown, float range, float arc, Projectile projectile, float projectileSpeed, float explosion,
-        int pierce, float stun, float crit, DamageElement element, float burn, float slow, int price, GameObject visual)
-    {
-        var e = Asset<EquipmentDefinition>($"{DataDir}/Equipment/{file}.asset", out bool created);
-        if (created)
-        {
-            e.displayName = name; e.shortName = shortName; e.slot = EquipmentSlot.Weapon; e.family = family;
-            e.attackStyle = style; e.damage = damage; e.cooldown = cooldown; e.range = range; e.arc = Mathf.Max(10f, arc);
-            e.projectileSpeed = projectileSpeed; e.explosionRadius = explosion; e.pierce = pierce; e.stun = stun;
-            e.critBonus = crit; e.element = element; e.burnDps = burn; e.slow = slow; e.basePrice = price;
-        }
-        e.projectilePrefab = projectile;
-        e.visualPrefab = visual;
-        Dirty(e);
-        return e;
-    }
-
-    private static EquipmentDefinition ArmorDef(string file, string name, string shortName, float armor, float health, float speedMul, int price, GameObject visual)
-    {
-        var e = Asset<EquipmentDefinition>($"{DataDir}/Equipment/{file}.asset", out bool created);
-        if (created)
-        {
-            e.displayName = name; e.shortName = shortName; e.slot = EquipmentSlot.Armor;
-            e.armor = armor; e.bonusHealth = health; e.moveSpeedMultiplier = speedMul; e.basePrice = price;
-        }
-        e.visualPrefab = visual;
-        Dirty(e);
-        return e;
-    }
-
-    private static PerkDefinition Perk(string file, string name, string shortName, string desc, ClassDefinition cls, int maxStacks,
-        Color color, PerkEffect effect, float value, StatType? stat = null, float statValue = 0f, StatType? stat2 = null, float stat2Value = 0f)
-    {
-        var p = Asset<PerkDefinition>($"{DataDir}/Perks/{file}.asset", out bool created);
-        if (created)
-        {
-            p.displayName = name; p.shortName = shortName; p.description = desc; p.maxStacks = maxStacks; p.color = color;
-            p.effect = effect; p.value = value;
-            p.useStat = stat.HasValue; if (stat.HasValue) { p.stat = stat.Value; p.statValue = statValue; }
-            p.useStat2 = stat2.HasValue; if (stat2.HasValue) { p.stat2 = stat2.Value; p.stat2Value = stat2Value; }
-        }
-        p.requiredClass = cls;
-        Dirty(p);
-        return p;
     }
 
     private static ItemDefinition Item(string file, string name, string shortName, string desc, Color color, ItemKind kind, ItemEffect effect,
@@ -1080,10 +1407,10 @@ public static class DungeonTemplateBuilder
         return it;
     }
 
-    private static LootTable Table(string file, float chance, params (ItemDefinition item, float weight)[] entries)
+    private static LootTable Table(string file, float chance, bool force, params (ItemDefinition item, float weight)[] entries)
     {
         var t = Asset<LootTable>($"{DataDir}/Loot/{file}.asset", out bool created);
-        if (created)
+        if (created || force)
         {
             t.dropChance = chance;
             t.entries = new LootTable.Entry[entries.Length];
@@ -1111,80 +1438,58 @@ public static class DungeonTemplateBuilder
     }
 
     // =====================================================================
-    // Освещение уровней
+    // Освещение регионов и досок
     // =====================================================================
 
-    /// <summary>Пресет атмосферы: читаемая база (ambient + луна с тенями), темнота — только вдали (туман за камерой).</summary>
-    // Размер этажа и кривая сложности (проставляются при каждом Build Template).
-    private static void ConfigureFloor(LevelDefinition l, Vector2Int grid, int rooms, int budget, float hp, float dmg,
-        float hpBonus, float dmgBonus, int startMaxCost, Vector2 budgetRange)
+    /// <summary>Дневная атмосфера мира и досок: 0 — деревня, 1 — луг, 2 — лес, 3 — последняя партия.</summary>
+    private static void Daylight(LevelDefinition l, int index)
     {
-        l.layoutGrid = grid;
-        l.roomCount = rooms;
-        l.enemyBudgetPerRoom = budget;
-        l.enemyHealthMultiplier = hp;
-        l.enemyDamageMultiplier = dmg;
-        l.progressHealthBonus = hpBonus;
-        l.progressDamageBonus = dmgBonus;
-        l.progressEliteBonus = 0.06f;
-        l.startMaxEnemyCost = startMaxCost;
-        l.budgetScaleRange = budgetRange;
-    }
-
-    private static void LightingPreset(LevelDefinition l, int index)
-    {
-        l.fogStart = 38f;
-        l.fogEnd = 85f;
         switch (index)
         {
-            case 0: // Яма отбросов — сырой холодный камень, бирюзовые огни
-                l.ambientColor = new Color(0.16f, 0.22f, 0.24f); l.fogColor = new Color(0.01f, 0.03f, 0.035f);
-                l.moonColor = new Color(0.45f, 0.75f, 0.85f); l.moonIntensity = 0.5f;
-                l.torchColor = new Color(0.35f, 0.9f, 1f); l.torchIntensity = 6f; l.torchChance = 0.16f;
+            case 0: // Деревня — тёплое утро
+                l.ambientColor = new Color(0.55f, 0.52f, 0.47f); l.fogColor = new Color(0.62f, 0.74f, 0.85f);
+                l.fogStart = 55f; l.fogEnd = 140f;
+                l.moonColor = new Color(1f, 0.93f, 0.8f); l.moonIntensity = 1.25f;
+                l.torchColor = new Color(1f, 0.75f, 0.4f); l.torchIntensity = 3f; l.torchChance = 0.12f;
                 break;
-            case 1: // Затопленные пещеры — заросшие руины, зеленоватый полумрак, оранжевые факелы
-                l.ambientColor = new Color(0.2f, 0.25f, 0.17f); l.fogColor = new Color(0.02f, 0.035f, 0.02f);
-                l.moonColor = new Color(0.6f, 0.8f, 0.55f); l.moonIntensity = 0.55f;
-                l.torchColor = new Color(1f, 0.55f, 0.22f); l.torchIntensity = 6.5f; l.torchChance = 0.18f;
+            case 1: // Луг — золотистая дымка
+                l.ambientColor = new Color(0.58f, 0.55f, 0.42f); l.fogColor = new Color(0.82f, 0.8f, 0.62f);
+                l.fogStart = 55f; l.fogEnd = 140f;
+                l.moonColor = new Color(1f, 0.88f, 0.65f); l.moonIntensity = 1.3f;
+                l.torchColor = new Color(1f, 0.6f, 0.25f); l.torchIntensity = 3f; l.torchChance = 0.12f;
                 break;
-            case 2: // Тронный зал — холодный синий, бирюзовое пламя
-                l.ambientColor = new Color(0.22f, 0.24f, 0.32f); l.fogColor = new Color(0.015f, 0.02f, 0.04f);
-                l.moonColor = new Color(0.55f, 0.68f, 1f); l.moonIntensity = 0.62f;
+            case 2: // Лес — приглушённый зелёный полумрак
+                l.ambientColor = new Color(0.3f, 0.38f, 0.3f); l.fogColor = new Color(0.22f, 0.32f, 0.26f);
+                l.fogStart = 35f; l.fogEnd = 95f;
+                l.moonColor = new Color(0.75f, 0.9f, 0.7f); l.moonIntensity = 0.8f;
+                l.torchColor = new Color(0.6f, 1f, 0.5f); l.torchIntensity = 4.5f; l.torchChance = 0.16f;
+                break;
+            default: // Последняя партия — сумерки, бирюзовое пламя
+                l.ambientColor = new Color(0.26f, 0.26f, 0.34f); l.fogColor = new Color(0.04f, 0.05f, 0.09f);
+                l.fogStart = 38f; l.fogEnd = 90f;
+                l.moonColor = new Color(0.6f, 0.7f, 1f); l.moonIntensity = 0.7f;
                 l.torchColor = new Color(0.3f, 0.85f, 1f); l.torchIntensity = 6.5f; l.torchChance = 0.2f;
-                break;
-            case 3: // Пролог — золотой тронный зал во всём великолепии
-                l.ambientColor = new Color(0.32f, 0.26f, 0.18f); l.fogColor = new Color(0.05f, 0.035f, 0.02f);
-                l.moonColor = new Color(1f, 0.82f, 0.55f); l.moonIntensity = 0.7f;
-                l.torchColor = new Color(1f, 0.7f, 0.3f); l.torchIntensity = 7f; l.torchChance = 0.3f;
-                break;
-            default: // Логово — красный
-                l.ambientColor = new Color(0.28f, 0.12f, 0.12f); l.fogColor = new Color(0.06f, 0.015f, 0.015f);
-                l.moonColor = new Color(0.9f, 0.4f, 0.35f); l.moonIntensity = 0.45f;
-                l.torchColor = new Color(1f, 0.3f, 0.15f); l.torchIntensity = 6.5f;
                 break;
         }
         EditorUtility.SetDirty(l);
     }
 
-    /// <summary>Сбрасывает освещение уровней и экспозицию к пресету шаблона (баланс не трогает).</summary>
+    /// <summary>Сбрасывает атмосферу регионов и досок к пресету шаблона (баланс не трогает).</summary>
     [MenuItem("Tools/Dungeon/Reset Level Lighting")]
     public static void ResetLevelLighting()
     {
-        string[] files = { "Level1_Crypt", "Level2_Caves", "Level3_Lair", "Level0_Prologue" };
-        for (int i = 0; i < files.Length; i++)
+        var files = new (string file, int preset)[]
         {
-            var l = AssetDatabase.LoadAssetAtPath<LevelDefinition>($"{DataDir}/Levels/{files[i]}.asset");
-            if (l != null) LightingPreset(l, i);
-        }
-        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumePath);
-        if (profile != null)
+            ("Region_Village", 0), ("Region_Meadow", 1), ("Region_Forest", 2),
+            ("Arena_Village", 0), ("Arena_Meadow", 1), ("Arena_Forest", 2), ("Arena_Final", 3)
+        };
+        foreach (var (file, preset) in files)
         {
-            if (profile.TryGet<ColorAdjustments>(out var ca)) ca.postExposure.Override(0.35f);
-            if (profile.TryGet<Vignette>(out var vg)) vg.intensity.Override(0.32f);
-            EditorUtility.SetDirty(profile);
+            var l = AssetDatabase.LoadAssetAtPath<LevelDefinition>($"{DataDir}/Levels/{file}.asset");
+            if (l != null) Daylight(l, preset);
         }
         AssetDatabase.SaveAssets();
-        Debug.Log("[DungeonTemplate] Освещение уровней сброшено к пресету.");
+        Debug.Log("[DungeonTemplate] Освещение регионов сброшено к пресету.");
     }
 
     // =====================================================================
@@ -1308,57 +1613,87 @@ public static class DungeonTemplateBuilder
         EditorSceneManager.SaveScene(scene, MenuScenePath);
     }
 
-    private static void BuildGameScene(Data data, VolumeProfile profile)
+    private static void BuildWorldScene(Data data, VolumeProfile profile)
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         SetupRenderSettings();
-        var cam = CreateCamera(new Color(0.02f, 0.02f, 0.035f));
+        var cam = CreateCamera(new Color(0.62f, 0.74f, 0.85f));
+        cam.farClipPlane = 260f;
         cam.gameObject.AddComponent<IsoCameraRig>();
 
-        var lightGo = new GameObject("Moonlight");
-        var light = lightGo.AddComponent<Light>();
-        light.type = LightType.Directional;
-        light.color = new Color(0.45f, 0.55f, 0.85f);
-        light.intensity = 0.55f;
-        light.shadows = LightShadows.Soft;
-        lightGo.transform.rotation = Quaternion.Euler(55f, -30f, 0f);
+        var sunGo = new GameObject("Sun");
+        var sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.93f, 0.8f);
+        sun.intensity = 1.25f;
+        sun.shadows = LightShadows.Soft;
+        sunGo.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
 
         CreateVolume(profile);
 
         var gmGo = new GameObject("GameManager");
         var gm = gmGo.AddComponent<GameManager>();
-        var gen = gmGo.AddComponent<DungeonGenerator>();
-        gen.theme = data.theme;
+        gmGo.AddComponent<BattleManager>();
         gm.theme = data.theme;
         gm.classes = data.classes;
-        gm.levels = data.levels;
-        gm.generator = gen;
-        gm.mainLight = light;
-        gm.prologueLevel = data.prologue;
-        gm.legendClass = data.legend;
-        gm.legendWeapon = data.legendWeapon;
-        gm.legendArmor = data.legendArmor;
+        gm.starterCards = data.starters;
+        gm.heroClass = data.heir;
+        gm.mainLight = sun;
+        gm.regionAtmosphere = data.regions;
+        gm.trainers = data.trainers;
+        gm.startPotions = data.startPotions;
+
+        var worldGo = new GameObject("World");
+        var world = worldGo.AddComponent<OverworldBuilder>();
+        world.theme = data.world;
+        world.map = data.map;
+        gm.world = world;
 
         new GameObject("HUD").AddComponent<HUD>();
 
-        // Сюжет и онбординг
+        // Сюжет и обучение
         var storyGo = new GameObject("Story");
         storyGo.AddComponent<DialogueUI>();
         storyGo.AddComponent<TutorialHints>();
         var story = storyGo.AddComponent<StoryDirector>();
-        var st = data.story;
-        story.prologueIntro = st.prologueIntro;
-        story.prologueBossSighted = st.prologueBossSighted;
-        story.prologueBossHalf = st.prologueBossHalf;
-        story.prologueShatter = st.prologueShatter;
-        story.floor1Intro = st.floor1;
-        story.floor2Intro = st.floor2;
-        story.floor3Intro = st.floor3;
-        story.bossEncounter = st.bossEncounter;
-        story.victory = st.victory;
-        story.relicSpotted = st.relicSpotted;
-        story.relicRecovered = st.relicRecovered;
+        story.introDialogue = data.story.intro;
+        story.introAfterCards = data.story.introAfterCards;
+        story.finaleDialogue = data.story.finale;
         EditorSceneManager.SaveScene(scene, GameScenePath);
+    }
+
+    /// <summary>Дневной профиль пост-обработки для мира: без сильной виньетки и обесцвечивания подземелья.</summary>
+    private static VolumeProfile CreateWorldVolumeProfile()
+    {
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(WorldVolumePath);
+        if (profile != null) return profile;
+        profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(profile, WorldVolumePath);
+
+        var bloom = profile.Add<Bloom>(true);
+        bloom.threshold.Override(1.05f);
+        bloom.intensity.Override(0.7f);
+        bloom.scatter.Override(0.65f);
+
+        var tonemap = profile.Add<Tonemapping>(true);
+        tonemap.mode.Override(TonemappingMode.Neutral);
+
+        var color = profile.Add<ColorAdjustments>(true);
+        color.postExposure.Override(0.1f);
+        color.contrast.Override(10f);
+        color.saturation.Override(10f);
+
+        var vignette = profile.Add<Vignette>(true);
+        vignette.intensity.Override(0.18f);
+        vignette.smoothness.Override(0.5f);
+
+        foreach (var c in profile.components)
+        {
+            c.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+            AssetDatabase.AddObjectToAsset(c, profile);
+        }
+        EditorUtility.SetDirty(profile);
+        return profile;
     }
 
     private static Object Also(this Object o, System.Action<Object> action)

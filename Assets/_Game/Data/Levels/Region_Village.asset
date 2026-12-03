@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a87e235c51102754fa8ecb0a9a66a52b, type: 3}
+  m_Name: Region_Village
+  m_EditorClassIdentifier: 
+  displayName: "\u0414\u0435\u0440\u0435\u0432\u043D\u044F \u0422\u0438\u0445\u0438\u0439
+    \u0420\u0443\u0447\u0435\u0439"
+  roomCount: 6
+  layoutGrid: {x: 0, y: 0}
+  roomSizeMin: {x: 6, y: 6}
+  roomSizeMax: {x: 10, y: 10}
+  shopChance: 0.4
+  chestChance: 0.5
+  pillarChance: 0.5
+  enemyPool: []
+  enemyBudgetPerRoom: 3
+  boss: {fileID: 0}
+  enemyHealthMultiplier: 1
+  enemyDamageMultiplier: 1
+  requireClearToExit: 0
+  eliteChance: -1
+  budgetScaleRange: {x: 0.6, y: 1.5}
+  progressHealthBonus: 0.3
+  progressDamageBonus: 0.2
+  progressEliteBonus: 0.06
+  startMaxEnemyCost: 1
+  relicPool: []
+  style: {fileID: 0}
+  ambientColor: {r: 0.55, g: 0.52, b: 0.47, a: 1}
+  fogColor: {r: 0.62, g: 0.74, b: 0.85, a: 1}
+  fogStart: 55
+  fogEnd: 140
+  moonColor: {r: 1, g: 0.93, b: 0.8, a: 1}
+  moonIntensity: 1.25
+  torchColor: {r: 1, g: 0.75, b: 0.4, a: 1}
+  torchIntensity: 3
+  torchChance: 0.12

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // Движение, рывок, прицел, воскрешение и ввод инвентаря одного игрока.
+    // Герой-карта на арене (человек или ИИ любой стороны) или ГГ в мире: движение, рывок, прицел, зелья.
     [RequireComponent(typeof(CharacterController), typeof(Health))]
     public class PlayerController : MonoBehaviour
     {
@@ -21,10 +21,6 @@ namespace DungeonJam
         public float dodgeDuration = 0.18f;
         public float dodgeCooldown = 0.8f;
 
-        [Header("Воскрешение")]
-        public float reviveTime = 2f;
-        public float reviveRadius = 2.4f;
-
         public int PlayerIndex { get; private set; }
         public PlayerInputSource Input { get; private set; }
         public ClassDefinition ClassDef { get; private set; }
@@ -35,16 +31,19 @@ namespace DungeonJam
         public Equipment Equipment { get; private set; }
         public PlayerProgression Progression { get; private set; }
         public Color IndexColor { get; private set; }
+        /// <summary>Карта героя (уровень и очки). У ГГ в мире — null.</summary>
+        public HeroCard Card { get; private set; }
+        public Team Team => Health != null ? Health.team : Team.Player;
         public Vector3 Facing { get; private set; } = Vector3.forward;
         public bool IsDowned => Health != null && Health.IsDead;
         public bool IsDashing => dashTimer > 0f;
         /// <summary>Ввод отключён (катсцена Раскола).</summary>
         public bool InputLocked { get; set; }
-        public float ReviveProgress => Mathf.Clamp01(reviveProgress / reviveTime);
         public float SpeedMultiplier => speedBuffTimer > 0f ? speedBuffMultiplier : 1f;
 
         private CharacterController cc;
-        private float verticalVelocity, dashTimer, dashCooldownTimer, dashSpeed, reviveProgress;
+        private StatusEffects status;
+        private float verticalVelocity, dashTimer, dashCooldownTimer, dashSpeed;
         private float speedBuffTimer, speedBuffMultiplier = 1f;
         private Vector3 dashDir;
 
@@ -59,15 +58,19 @@ namespace DungeonJam
             Progression = GetComponent<PlayerProgression>();
         }
 
-        public void Init(int index, PlayerInputSource input, ClassDefinition def, Color indexColor)
+        /// <param name="team">Сторона: герои игрока — Player, герои NPC — Enemy.</param>
+        /// <param name="card">Карта героя: уровень и очки прокачки (null — базовые статы класса).</param>
+        public void Init(int index, PlayerInputSource input, ClassDefinition def, Color indexColor, Team team = Team.Player, HeroCard card = null)
         {
             PlayerIndex = index;
             Input = input;
             ClassDef = def;
             IndexColor = indexColor;
-            name = $"Player{index + 1}_{def.displayName}";
+            Card = card;
+            name = $"{(team == Team.Player ? "Hero" : "Foe")}{index + 1}_{def.displayName}";
 
-            Health.team = Team.Player;
+            Health.team = team;
+            if (input is AIHeroInput ai) ai.Bind(this);
 
             if (def.modelPrefab != null && visual != null)
             {
@@ -85,6 +88,11 @@ namespace DungeonJam
             }
             else if (bodyRenderer) bodyRenderer.material.color = def.color;
 
+            // Оружие в руке — только внешний вид класса (характеристики оружия в игре больше не используются).
+            if (weaponRenderer) weaponRenderer.enabled = false;
+            var weaponVisual = def.startingWeapon != null ? def.startingWeapon.visualPrefab : null;
+            if (weaponVisual != null && weaponAnchor != null) Instantiate(weaponVisual, weaponAnchor, false);
+
             if (ringRenderer)
             {
                 ringRenderer.material.color = indexColor;
@@ -93,7 +101,7 @@ namespace DungeonJam
 
             Health.CacheRenderers();
             Health.Died += OnDied;
-            Health.Damaged += _ => Juice.Shake(0.22f, 0.15f);
+            Health.Damaged += _ => { if (Input != null && Input.IsHuman) Juice.Shake(0.22f, 0.15f); };
             if (Combat) Combat.Init(this, def);
             if (Stats) Stats.Init();
             else Health.SetMax(def.maxHealth, true);
@@ -135,7 +143,6 @@ namespace DungeonJam
 
         private void OnDied()
         {
-            reviveProgress = 0f;
             dashTimer = 0f;
             Health.Invulnerable = false;
 
@@ -149,7 +156,8 @@ namespace DungeonJam
                 return;
             }
             AudioManager.PlayAt(SoundId.PlayerDown, transform.position);
-            if (GameManager.Instance != null) GameManager.Instance.OnPlayerDowned(this);
+            // Карта выбыла из боя: герой «ложится» картой рубашкой вверх (см. BattleManager).
+            if (BattleManager.Instance != null) BattleManager.Instance.OnHeroDown(this);
         }
 
         private void Update()
@@ -157,7 +165,8 @@ namespace DungeonJam
             if (Input == null) return;
             float dt = Time.deltaTime;
             var gm = GameManager.Instance;
-            bool playing = gm != null && gm.State == GameState.Playing;
+            // В бою — всё; в мире (ГГ) — только ходьба.
+            bool playing = gm != null && (gm.State == GameState.Playing || gm.State == GameState.Overworld);
             Vector3 velocity = Vector3.zero;
 
             if (playing && !IsDowned && !InputLocked)
@@ -165,7 +174,8 @@ namespace DungeonJam
                 if (dashCooldownTimer > 0f) dashCooldownTimer -= dt;
                 if (speedBuffTimer > 0f) speedBuffTimer -= dt;
 
-                Vector3 move = IsoCameraRig.ToWorld(Input.Move);
+                Vector2 raw = Input.Move;
+                Vector3 move = Input.CameraRelative ? IsoCameraRig.ToWorld(raw) : new Vector3(raw.x, 0f, raw.y);
                 if (move.sqrMagnitude > 1f) move.Normalize();
 
                 if (Input.TryGetAim(transform.position, out var aim)) Facing = aim;
@@ -187,17 +197,18 @@ namespace DungeonJam
                 else
                 {
                     float slow = Combat != null ? Combat.MoveSlowFactor : 1f;
+                    if (status == null) status = GetComponent<StatusEffects>();
+                    if (status != null) slow *= status.SpeedMultiplier;
                     float baseSpeed = Stats != null ? Stats.MoveSpeed : ClassDef.moveSpeed;
                     velocity = move * baseSpeed * SpeedMultiplier * slow;
                 }
                 Health.Invulnerable = dashTimer > 0f;
 
-                velocity = ApplyTether(gm, velocity, dt);
-                HandleInventoryInput();
-            }
-            else if (playing && IsDowned)
-            {
-                UpdateRevive(gm, dt);
+                if (gm.State == GameState.Playing && Team == Team.Player && Input.IsHuman)
+                {
+                    velocity = ApplyTether(gm, velocity, dt);
+                    HandleInventoryInput();
+                }
             }
 
             verticalVelocity = cc.isGrounded ? -2f : verticalVelocity + gravity * dt;
@@ -219,28 +230,6 @@ namespace DungeonJam
                 if (outward > 0f) v -= n * outward;
             }
             return v;
-        }
-
-        private void UpdateRevive(GameManager gm, float dt)
-        {
-            bool helped = false;
-            foreach (var p in gm.Players)
-            {
-                if (p == this || p.IsDowned || p.Input == null || !p.Input.InteractHeld) continue;
-                if ((p.transform.position - transform.position).sqrMagnitude < reviveRadius * reviveRadius)
-                {
-                    helped = true;
-                    break;
-                }
-            }
-            reviveProgress = helped ? reviveProgress + dt : Mathf.Max(0f, reviveProgress - dt * 0.5f);
-            if (reviveProgress >= reviveTime)
-            {
-                reviveProgress = 0f;
-                Health.Revive(0.5f);
-                AudioManager.PlayAt(SoundId.Revive, transform.position);
-                DamageNumbers.Spawn(transform.position + Vector3.up * 2.5f, "ВОСКРЕШЁН", new Color(0.4f, 1f, 0.5f), 1.2f);
-            }
         }
 
         private void HandleInventoryInput()

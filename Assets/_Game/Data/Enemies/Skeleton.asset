@@ -29,6 +29,7 @@ MonoBehaviour:
   goldMin: 1
   goldMax: 4
   lootTable: {fileID: 11400000, guid: 6d56e4753442d604385a90ce6d9b0ac5, type: 2}
+  strong: 0
   xp: -1
   equipmentDropChance: 0.06
   spawnCost: 1

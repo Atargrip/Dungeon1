@@ -22,6 +22,8 @@ namespace DungeonJam
         /// <summary>Доля снижения урона от брони (0..0.7), задаётся PlayerStats.</summary>
         public float ArmorReduction { get; set; }
         public bool Invulnerable { get; set; }
+        /// <summary>Может ли ИИ выбрать бойца целью (ГГ в мире — нет).</summary>
+        public bool Targetable { get; set; } = true;
         /// <summary>Ниже этого значения HP не опускается и смерть не наступает (босс пролога). 0 — выкл.</summary>
         public float DeathFloor { get; set; }
         /// <summary>Последний игрок, нанёсший урон (для награды за убийство).</summary>
@@ -38,6 +40,9 @@ namespace DungeonJam
         private float flashTimer;
         private float invulnTimer;
 
+        /// <summary>Все живые и мёртвые бойцы на сцене (герои обеих сторон, мобы) — для поиска целей ИИ.</summary>
+        public static readonly System.Collections.Generic.List<Health> All = new System.Collections.Generic.List<Health>();
+
         private void Awake()
         {
             Current = maxHealth;
@@ -45,11 +50,21 @@ namespace DungeonJam
             CacheRenderers();
         }
 
+        private void OnEnable() => All.Add(this);
+        private void OnDisable() => All.Remove(this);
+
         public void CacheRenderers() => renderers = GetComponentsInChildren<MeshRenderer>(true);
+
+        private float shieldTimer;
+        public bool Shielded => shieldTimer > 0f;
+
+        /// <summary>Святой щит: весь урон блокируется seconds секунд.</summary>
+        public void Shield(float seconds) => shieldTimer = Mathf.Max(shieldTimer, seconds);
 
         private void Update()
         {
             if (invulnTimer > 0f) invulnTimer -= Time.deltaTime;
+            if (shieldTimer > 0f) shieldTimer -= Time.deltaTime;
             if (flashTimer > 0f)
             {
                 flashTimer -= Time.deltaTime;
@@ -74,7 +89,25 @@ namespace DungeonJam
 
         public bool TakeDamage(DamageInfo info)
         {
-            if (IsDead || Invulnerable || invulnTimer > 0f || info.amount <= 0f) return false;
+            if (IsDead || Invulnerable || invulnTimer > 0f) return false;
+            if (shieldTimer > 0f)
+            {
+                if (!info.isProc) DamageNumbers.Spawn(transform.position + Vector3.up * 2.3f, "БЛОК", new Color(1f, 0.9f, 0.5f), 0.8f);
+                return false;
+            }
+            if (!info.isProc)
+            {
+                // Бросок кубика атакующей стороны: шанс промаха и множитель урона.
+                var mods = BattleModifiers.For(team == Team.Player ? Team.Enemy : Team.Player);
+                if (mods.missChance > 0f && UnityEngine.Random.value < mods.missChance) info.isMiss = true;
+                info.amount *= mods.damageMul;
+            }
+            if (info.isMiss)
+            {
+                DamageNumbers.Spawn(transform.position + Vector3.up * 2.3f, "ПРОМАХ", new Color(0.7f, 0.7f, 0.75f), 0.8f);
+                return false;
+            }
+            if (info.amount <= 0f) return false;
             float amount = info.amount * DamageTakenMultiplier * (1f - Mathf.Clamp(ArmorReduction, 0f, 0.7f));
             info.amount = amount;
             Current = Mathf.Max(DeathFloor, Current - amount);
@@ -119,6 +152,16 @@ namespace DungeonJam
             Current = Mathf.Min(maxHealth, Current + amount);
             if (showNumber)
                 DamageNumbers.Spawn(transform.position + Vector3.up * 2.3f, "+" + Mathf.RoundToInt(amount), new Color(0.4f, 1f, 0.4f));
+            Changed?.Invoke();
+        }
+
+        /// <summary>Полное восстановление после боя (карта снова свежая).</summary>
+        public void ResetFull()
+        {
+            IsDead = false;
+            Current = maxHealth;
+            shieldTimer = 0f;
+            invulnTimer = 0f;
             Changed?.Invoke();
         }
 

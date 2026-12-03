@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a13979c9ad9b1643b611b8565d1f504, type: 3}
+  m_Name: Style_BoardMeadow
+  m_EditorClassIdentifier: 
+  floorTiles:
+  - {fileID: 5861764439584769672, guid: ffd5bb3e8b5ea3e46926a48e22963bd7, type: 3}
+  - {fileID: 7210192751662033043, guid: 5fe38053f345c6e44a4ecba9c2cd99a9, type: 3}
+  wallTiles:
+  - {fileID: 1192963447376082074, guid: d034e96a7b7f2154b955401d3e4a1311, type: 3}
+  - {fileID: 5753532923406701336, guid: ee43f4fa5cba55c489483619eabee6b9, type: 3}
+  pillars:
+  - {fileID: 5902463314894400815, guid: a718505dbfb0ace46914ea5fb1a75518, type: 3}
+  torches:
+  - {fileID: 9198078536870851103, guid: fc611a5a14df3bd409b63d9c4965466b, type: 3}
+  floorDecor:
+  - {fileID: 7496334731419318896, guid: 051f1349fabe6b040bdb0d23068ac105, type: 3}
+  - {fileID: 3652219229175506361, guid: d506669b2c34d024eaf8f23b663bc786, type: 3}
+  floorObstacles: []
+  wallDecor: []
+  exitDecor: {fileID: 0}
+  decorDensity: 1.2
+  obstacleDensity: 0
+  wallDecorChance: 0

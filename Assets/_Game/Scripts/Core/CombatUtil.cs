@@ -77,7 +77,8 @@ namespace DungeonJam
                 for (int i = 0; i < count; i++)
                 {
                     var h = Buffer[i].GetComponentInParent<Health>();
-                    if (h == null || h.IsDead || h.team == Team.Player || visited.Contains(h)) continue;
+                    // Молния прыгает только по союзникам первой цели (т.е. по врагам атакующего).
+                    if (h == null || h.IsDead || h.team != from.team || visited.Contains(h)) continue;
                     float sq = (h.transform.position - current.transform.position).sqrMagnitude;
                     if (sq < bestSq) { bestSq = sq; best = h; }
                 }
@@ -91,6 +92,34 @@ namespace DungeonJam
                 });
                 current = best;
             }
+        }
+
+        /// <summary>Ближайший живой боец чужой команды (герой или моб) — цель для ИИ любой стороны.</summary>
+        public static Health NearestHostile(Vector3 pos, Team myTeam, float maxDistance = 1000f)
+        {
+            Health best = null;
+            float bestSq = maxDistance * maxDistance;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || h.team == myTeam || !h.Targetable) continue;
+                Vector3 d = h.transform.position - pos;
+                d.y = 0f;
+                float sq = d.sqrMagnitude;
+                if (sq < bestSq)
+                {
+                    bestSq = sq;
+                    best = h;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Живые бойцы команды team (для проверки конца боя и лечения союзников).</summary>
+        public static int CountAlive(Team team)
+        {
+            int n = 0;
+            foreach (var h in Health.All) if (h != null && !h.IsDead && h.team == team && h.Targetable) n++;
+            return n;
         }
 
         public static PlayerController NearestAlivePlayer(Vector3 pos, float maxDistance = 1000f)

@@ -14,6 +14,8 @@ namespace DungeonJam
         public GameObject source;
         public PlayerStats attacker;
         public DamageElement element;
+        /// <summary>Промах (неудачный бросок кубика стороны): урона нет, всплывает «ПРОМАХ».</summary>
+        public bool isMiss;
 
         public static DamageInfo Simple(float amount, GameObject source) =>
             new DamageInfo { amount = amount, source = source };

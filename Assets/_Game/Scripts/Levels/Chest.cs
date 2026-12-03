@@ -52,7 +52,6 @@ namespace DungeonJam
             var table = lootTable != null ? lootTable : gm.theme.chestLoot;
             var item = table != null ? table.Roll() : null;
             if (item != null) Loot.SpawnItem(pos, item);
-            Loot.SpawnEquipment(pos, Loot.RollEquipment(gm.LevelIndex, Rarity.Common));
             Juice.Sparks(transform.position + Vector3.up, new Color(1f, 0.85f, 0.3f), 18, 7f);
             VFX.Burst(transform.position + Vector3.up, 0.3f, 1.5f, new Color(3f, 2.2f, 0.6f), 0.3f);
         }

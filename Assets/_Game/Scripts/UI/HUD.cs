@@ -5,65 +5,78 @@ using UnityEngine.UI;
 
 namespace DungeonJam
 {
-    // HUD строится кодом (uGUI): золото сверху, карточки игроков снизу, лобби, сообщения, экран конца игры.
+    // HUD «настолки» (uGUI, строится кодом). Всё показано картами героев: портрет, уровень, HP, урон, опыт.
+    // Мир: золото, регион, сумка зелий, подсказки. Бой: карты игрока снизу, карты NPC сверху справа, баннер кубиков.
+    // Меню: подготовка к бою, повышение уровня, редкая карта босса, колода, лавка.
     public class HUD : MonoBehaviour
     {
         private static readonly Color PanelColor = new Color(0.03f, 0.03f, 0.05f, 0.75f);
         private static readonly Color GoldColor = new Color(1f, 0.82f, 0.25f);
+        private static readonly Color Parchment = new Color(0.93f, 0.86f, 0.7f);
+        private static readonly Color CursorColor = new Color(1f, 0.8f, 0.3f);
 
-        private class PlayerCard
+        // ---------------- Виджет карты ----------------
+        private class CardView
         {
-            public PlayerController player;
-            public RectTransform rect, hpFill, abilityFill, xpFill;
-            public Image abilityImage;
-            public Text hpText, passives, levelText, gearNames;
-            public Image[] gearBorder = new Image[2];
-            public Text[] gearLabel = new Text[2];
-            public Image[] slotBg = new Image[Inventory.SlotCount];
-            public Image[] slotIcon = new Image[Inventory.SlotCount];
-            public Text[] slotLabel = new Text[Inventory.SlotCount];
-            public Text[] slotCount = new Text[Inventory.SlotCount];
+            public RectTransform rect;
+            public Image frame, inner, art, shade;
+            public Text title, level, initial, stats, foot, hpText, badge;
+            public RectTransform hpFill, xpFill, abFill;
+            public Image abImage;
+            public float flip;           // 0 — лицом, 1 — перевёрнута (карта бита)
         }
 
         private GameManager gm;
+        private BattleManager battle;
         private Transform root;
-        private Text goldText, goldDeltaText, levelText, enemiesText, messageText;
+        private Text goldText, goldDeltaText, regionText, hintText, messageText, bannerText, mobsText;
         private RectTransform goldCoin;
         private float goldPunch, goldDeltaTimer, messageTimer;
         private int pendingDelta;
-
-        private GameObject lobbyPanel;
-        private Text lobbyStatus, lobbyCompanions;
-        private readonly List<Image> lobbyCardBg = new List<Image>();
-        private readonly List<Text> lobbyCardText = new List<Text>();
-
-        private class PerkCardUI
-        {
-            public Image bg;
-            public Text status;
-        }
-
-        private GameObject perkPanel;
-        private readonly List<GameObject> perkColumnObjects = new List<GameObject>();
-        private readonly List<List<PerkCardUI>> perkCards = new List<List<PerkCardUI>>();
-
-        private GameObject endPanel;
-        private Text endTitle, endBody;
-        private readonly List<PlayerCard> cards = new List<PlayerCard>();
         private readonly StringBuilder sb = new StringBuilder();
+
+        // Сумка зелий.
+        private RectTransform bagRect;
+        private readonly Image[] slotBg = new Image[Inventory.SlotCount];
+        private readonly Image[] slotIcon = new Image[Inventory.SlotCount];
+        private readonly Text[] slotLabel = new Text[Inventory.SlotCount];
+        private readonly Text[] slotCount = new Text[Inventory.SlotCount];
+
+        // Бой.
+        private readonly List<CardView> playerCards = new List<CardView>();
+        private readonly List<PlayerController> playerCardOwners = new List<PlayerController>();
+        private readonly List<CardView> enemyCards = new List<CardView>();
+        private readonly List<PlayerController> enemyCardOwners = new List<PlayerController>();
+        private RectTransform playerRow, enemyRow;
+
+        // Меню.
+        private GameObject setupPanel, levelPanel, rewardPanel, deckPanel, shopPanel;
+        private RectTransform setupDeckRow, setupFoeRow, deckGrid, rewardRow, shopList;
+        private Text setupTitle, setupControllers, setupFoeInfo, levelTitle, levelInfo, deckInfo, shopHint, shopGold;
+        private readonly List<CardView> setupCards = new List<CardView>();
+        private readonly List<CardView> setupFoes = new List<CardView>();
+        private readonly List<CardView> deckCards = new List<CardView>();
+        private readonly List<CardView> rewardCards = new List<CardView>();
+        private CardView levelCard;
+        private readonly Image[] levelOptBg = new Image[3];
+        private readonly Text[] levelOptText = new Text[3];
+        private readonly List<Image> shopRows = new List<Image>();
+        private readonly List<Text> shopRowText = new List<Text>();
+        private TrainerDefinition setupBuiltFor;
+        private int deckBuiltCount = -1, rewardBuiltCount = -1, shopBuiltCount = -1;
 
         private void Start()
         {
             gm = GameManager.Instance;
+            battle = BattleManager.Instance;
             BuildCanvas();
             if (gm != null)
             {
                 gm.GoldChanged += OnGoldChanged;
                 gm.Message += ShowMessage;
-                gm.LevelStarted += RefreshLevel;
+                gm.RegionChanged += OnRegionChanged;
                 goldText.text = gm.Gold.ToString();
             }
-            RefreshLevel();
         }
 
         private void OnDestroy()
@@ -71,10 +84,12 @@ namespace DungeonJam
             if (gm == null) return;
             gm.GoldChanged -= OnGoldChanged;
             gm.Message -= ShowMessage;
-            gm.LevelStarted -= RefreshLevel;
+            gm.RegionChanged -= OnRegionChanged;
         }
 
-        // ---------------- Построение ----------------
+        // =====================================================================
+        // Построение
+        // =====================================================================
         private void BuildCanvas()
         {
             var cgo = new GameObject("HUD Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -88,7 +103,7 @@ namespace DungeonJam
             scaler.matchWidthOrHeight = 0.5f;
             root = cgo.transform;
 
-            // Шкала золота — сверху по центру.
+            // Золото — сверху по центру.
             var goldPanel = Img("GoldPanel", root, PanelColor).rectTransform;
             Place(goldPanel, new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(300f, 76f));
             Img("GoldStripe", goldPanel, GoldColor * 0.8f).rectTransform.Also(r => { r.anchorMin = new Vector2(0f, 0f); r.anchorMax = new Vector2(1f, 0f); r.pivot = new Vector2(0.5f, 0f); r.sizeDelta = new Vector2(0f, 4f); r.anchoredPosition = Vector2.zero; });
@@ -97,8 +112,7 @@ namespace DungeonJam
             goldCoin.anchoredPosition = new Vector2(46f, 2f);
             goldCoin.sizeDelta = new Vector2(34f, 34f);
             goldCoin.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            var inner = Img("CoinInner", goldCoin, new Color(0.75f, 0.5f, 0.1f)).rectTransform;
-            inner.sizeDelta = new Vector2(14f, 14f);
+            Img("CoinInner", goldCoin, new Color(0.75f, 0.5f, 0.1f)).rectTransform.sizeDelta = new Vector2(14f, 14f);
             var goldLabel = Txt("GoldLabel", goldPanel, "ЗОЛОТО", 14, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.7f));
             Stretch(goldLabel.rectTransform, 90f, 6f, 10f, 6f);
             goldText = Txt("Gold", goldPanel, "0", 42, TextAnchor.MiddleLeft, GoldColor);
@@ -106,172 +120,293 @@ namespace DungeonJam
             goldDeltaText = Txt("GoldDelta", root, "", 30, TextAnchor.MiddleCenter, GoldColor);
             Place(goldDeltaText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(300f, 40f));
 
-            // Уровень и враги — слева сверху.
-            levelText = Txt("Level", root, "", 28, TextAnchor.UpperLeft, new Color(0.9f, 0.85f, 0.75f));
-            Place(levelText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -22f), new Vector2(700f, 40f), new Vector2(0f, 1f));
-            enemiesText = Txt("Enemies", root, "", 22, TextAnchor.UpperLeft, new Color(0.8f, 0.6f, 0.55f));
-            Place(enemiesText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -60f), new Vector2(700f, 30f), new Vector2(0f, 1f));
+            // Регион / соперник — слева сверху.
+            regionText = Txt("Region", root, "", 30, TextAnchor.UpperLeft, Parchment);
+            Place(regionText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -22f), new Vector2(760f, 90f), new Vector2(0f, 1f));
+            mobsText = Txt("Mobs", root, "", 22, TextAnchor.UpperRight, new Color(0.9f, 0.6f, 0.6f));
+            Place(mobsText.rectTransform, new Vector2(1f, 1f), new Vector2(-28f, -300f), new Vector2(500f, 30f), new Vector2(1f, 1f));
 
-            // Сообщения по центру.
-            messageText = Txt("Message", root, "", 50, TextAnchor.MiddleCenter, Color.white);
-            Place(messageText.rectTransform, new Vector2(0.5f, 0.7f), Vector2.zero, new Vector2(1600f, 160f));
+            // Подсказки управления — снизу справа.
+            hintText = Txt("Hint", root, "", 20, TextAnchor.LowerRight, new Color(0.85f, 0.82f, 0.75f, 0.85f));
+            Place(hintText.rectTransform, new Vector2(1f, 0f), new Vector2(-24f, 18f), new Vector2(900f, 60f), new Vector2(1f, 0f));
 
-            BuildLobby();
-            BuildPerkPanel();
-            BuildEndPanel();
+            BuildBag();
+
+            playerRow = NewRect("PlayerCards", root);
+            Place(playerRow, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(10f, 10f), new Vector2(0.5f, 0f));
+            enemyRow = NewRect("EnemyCards", root);
+            Place(enemyRow, new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(10f, 10f), new Vector2(1f, 1f));
+
+            // Сообщения и баннер.
+            messageText = Txt("Message", root, "", 46, TextAnchor.MiddleCenter, Color.white);
+            Place(messageText.rectTransform, new Vector2(0.5f, 0.72f), Vector2.zero, new Vector2(1600f, 160f));
+            bannerText = Txt("Banner", root, "", 64, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.6f));
+            Place(bannerText.rectTransform, new Vector2(0.5f, 0.6f), Vector2.zero, new Vector2(1700f, 260f));
+            var bo = bannerText.gameObject.GetComponent<Outline>();
+            bo.effectDistance = new Vector2(3f, -3f);
+
+            BuildSetupPanel();
+            BuildLevelPanel();
+            BuildRewardPanel();
+            BuildDeckPanel();
+            BuildShopPanel();
         }
 
-        private void BuildLobby()
+        private void BuildBag()
         {
-            lobbyPanel = Img("Lobby", root, new Color(0f, 0f, 0f, 0.55f)).gameObject;
-            var lp = (RectTransform)lobbyPanel.transform;
-            Stretch(lp, 0f, 0f, 0f, 0f);
-
-            var title = Txt("Title", lp, "ВЫБЕРИТЕ ОСКОЛОК", 92, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.25f));
-            Place(title.rectTransform, new Vector2(0.5f, 0.86f), Vector2.zero, new Vector2(1600f, 120f));
-            var lore = Txt("Lore", lp, "<i>Раскол разбил Легенду на осколки. Каждый осколок — отдельный игрок.</i>", 26,
-                TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.55f));
-            Place(lore.rectTransform, new Vector2(0.5f, 0.785f), Vector2.zero, new Vector2(1700f, 40f));
-            var sub = Txt("Sub", lp, "Нажмите  Enter / Пробел  (клавиатура)  или  A  (геймпад), чтобы присоединиться.  До 4 игроков.", 26,
-                TextAnchor.MiddleCenter, new Color(0.9f, 0.9f, 0.9f));
-            Place(sub.rectTransform, new Vector2(0.5f, 0.735f), Vector2.zero, new Vector2(1700f, 40f));
-
-            for (int i = 0; i < 4; i++)
-            {
-                var bg = Img("Slot" + i, lp, PanelColor);
-                Place(bg.rectTransform, new Vector2(0.5f, 0.47f), new Vector2((i - 1.5f) * 410f, 0f), new Vector2(390f, 330f));
-                var t = Txt("Text", bg.rectTransform, "", 24, TextAnchor.MiddleCenter, Color.white);
-                Stretch(t.rectTransform, 16f, 16f, 16f, 16f);
-                lobbyCardBg.Add(bg);
-                lobbyCardText.Add(t);
-            }
-
-            lobbyCompanions = Txt("Companions", lp, "", 24, TextAnchor.MiddleCenter, new Color(0.8f, 0.9f, 1f));
-            Place(lobbyCompanions.rectTransform, new Vector2(0.5f, 0.265f), Vector2.zero, new Vector2(1600f, 40f));
-            lobbyStatus = Txt("Status", lp, "", 34, TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.4f));
-            Place(lobbyStatus.rectTransform, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1400f, 50f));
-
-            var help = Txt("Help", lp,
-                "Влево / вправо — выбор осколка (класса)  ·  Enter / A — готов  ·  Esc / B — отмена\n" +
-                "<color=#888890>Управление как в прологе: WASD / стик — движение · мышь / правый стик — прицел · ЛКМ / RT — атака · ПКМ / RB — умение · Пробел / A — рывок · E / B — взаимодействие</color>",
-                19, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(help.rectTransform, new Vector2(0.5f, 0.08f), Vector2.zero, new Vector2(1800f, 80f));
-        }
-
-        private void BuildEndPanel()
-        {
-            endPanel = Img("End", root, new Color(0f, 0f, 0f, 0.7f)).gameObject;
-            Stretch((RectTransform)endPanel.transform, 0f, 0f, 0f, 0f);
-            endTitle = Txt("Title", endPanel.transform, "", 100, TextAnchor.MiddleCenter, Color.white);
-            Place(endTitle.rectTransform, new Vector2(0.5f, 0.6f), Vector2.zero, new Vector2(1600f, 140f));
-            endBody = Txt("Body", endPanel.transform, "", 32, TextAnchor.MiddleCenter, new Color(0.9f, 0.9f, 0.9f));
-            Place(endBody.rectTransform, new Vector2(0.5f, 0.43f), Vector2.zero, new Vector2(1600f, 160f));
-            endPanel.SetActive(false);
-        }
-
-        private PlayerCard CreateCard(PlayerController p)
-        {
-            const float W = 460f, H = 182f;
-            var c = new PlayerCard { player = p };
-            var bg = Img("Card" + p.PlayerIndex, root, PanelColor);
-            c.rect = bg.rectTransform;
-            Place(c.rect, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(W, H), new Vector2(0.5f, 0f));
-
-            var stripe = Img("Stripe", c.rect, p.IndexColor).rectTransform;
-            stripe.anchorMin = new Vector2(0f, 1f);
-            stripe.anchorMax = new Vector2(1f, 1f);
-            stripe.pivot = new Vector2(0.5f, 1f);
-            stripe.sizeDelta = new Vector2(0f, 5f);
-            stripe.anchoredPosition = Vector2.zero;
-
-            var title = Txt("Title", c.rect, $"P{p.PlayerIndex + 1} · {p.ClassDef.displayName}  <size=15><color=#aaaaaa>({p.Input.DisplayName})</color></size>",
-                22, TextAnchor.UpperLeft, p.IndexColor);
-            Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -10f), new Vector2(330f, 28f), new Vector2(0f, 1f));
-            c.levelText = Txt("Level", c.rect, "", 20, TextAnchor.UpperRight, new Color(0.8f, 0.65f, 1f));
-            Place(c.levelText.rectTransform, new Vector2(1f, 1f), new Vector2(-14f, -10f), new Vector2(110f, 28f), new Vector2(1f, 1f));
-
-            // HP
-            var hpBg = Img("HpBg", c.rect, new Color(0.18f, 0.03f, 0.03f, 1f)).rectTransform;
-            Place(hpBg, new Vector2(0f, 1f), new Vector2(14f, -40f), new Vector2(W - 28f, 20f), new Vector2(0f, 1f));
-            c.hpFill = Img("HpFill", hpBg, new Color(0.85f, 0.15f, 0.15f)).rectTransform;
-            Stretch(c.hpFill, 0f, 0f, 0f, 0f);
-            c.hpText = Txt("HpText", hpBg, "", 16, TextAnchor.MiddleCenter, Color.white);
-            Stretch(c.hpText.rectTransform, 0f, 0f, 0f, 0f);
-
-            // Опыт
-            var xpBg = Img("XpBg", c.rect, new Color(0.1f, 0.05f, 0.15f, 1f)).rectTransform;
-            Place(xpBg, new Vector2(0f, 1f), new Vector2(14f, -62f), new Vector2(W - 28f, 5f), new Vector2(0f, 1f));
-            c.xpFill = Img("XpFill", xpBg, new Color(0.65f, 0.45f, 1f)).rectTransform;
-            Stretch(c.xpFill, 0f, 0f, 0f, 0f);
-
-            // Умение
-            var abBg = Img("AbilityBg", c.rect, new Color(0.05f, 0.05f, 0.12f, 1f)).rectTransform;
-            Place(abBg, new Vector2(0f, 1f), new Vector2(14f, -70f), new Vector2(W - 28f, 6f), new Vector2(0f, 1f));
-            c.abilityImage = Img("AbilityFill", abBg, new Color(0.4f, 0.7f, 1f));
-            c.abilityFill = c.abilityImage.rectTransform;
-            Stretch(c.abilityFill, 0f, 0f, 0f, 0f);
-
-            // Названия снаряжения и ключевые статы
-            c.gearNames = Txt("GearNames", c.rect, "", 13, TextAnchor.UpperLeft, Color.white);
-            Place(c.gearNames.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -80f), new Vector2(W - 28f, 36f), new Vector2(0f, 1f));
-
-            // Слоты снаряжения: оружие, броня
-            string[] gearCaption = { "ОРУЖИЕ", "БРОНЯ" };
-            for (int i = 0; i < 2; i++)
-            {
-                var border = Img("Gear" + i, c.rect, new Color(0.3f, 0.3f, 0.3f));
-                Place(border.rectTransform, new Vector2(0f, 0f), new Vector2(12f + i * 56f, 10f), new Vector2(52f, 52f), new Vector2(0f, 0f));
-                var inner = Img("Inner", border.rectTransform, new Color(0.08f, 0.08f, 0.11f, 1f));
-                Stretch(inner.rectTransform, 3f, 3f, 3f, 3f);
-                var cap = Txt("Caption", border.rectTransform, gearCaption[i], 8, TextAnchor.UpperCenter, new Color(0.6f, 0.6f, 0.6f));
-                Stretch(cap.rectTransform, 2f, 3f, 2f, 2f);
-                var lbl = Txt("Name", border.rectTransform, "", 12, TextAnchor.MiddleCenter, Color.white);
-                Stretch(lbl.rectTransform, 2f, 10f, 2f, 2f);
-                c.gearBorder[i] = border;
-                c.gearLabel[i] = lbl;
-            }
-            var d1 = Img("Divider1", c.rect, new Color(1f, 1f, 1f, 0.15f));
-            Place(d1.rectTransform, new Vector2(0f, 0f), new Vector2(125f, 10f), new Vector2(2f, 52f), new Vector2(0f, 0f));
-
-            // Расходники
+            bagRect = Img("Bag", root, PanelColor).rectTransform;
+            Place(bagRect, new Vector2(0f, 0f), new Vector2(18f, 18f), new Vector2(12f + Inventory.SlotCount * 60f, 92f), new Vector2(0f, 0f));
+            var cap = Txt("Caption", bagRect, "СУМКА  <size=13><color=#aaaaaa>колесо / 1–4 — выбор · F / X — выпить</color></size>", 15, TextAnchor.UpperLeft, Parchment);
+            Place(cap.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -4f), new Vector2(400f, 20f), new Vector2(0f, 1f));
             for (int i = 0; i < Inventory.SlotCount; i++)
             {
-                var s = Img("Slot" + i, c.rect, new Color(0.12f, 0.12f, 0.16f, 0.9f));
-                Place(s.rectTransform, new Vector2(0f, 0f), new Vector2(132f + i * 56f, 10f), new Vector2(52f, 52f), new Vector2(0f, 0f));
-                c.slotBg[i] = s;
-                var icon = Img("Icon", s.rectTransform, Color.clear);
-                icon.rectTransform.sizeDelta = new Vector2(40f, 40f);
-                c.slotIcon[i] = icon;
-                c.slotLabel[i] = Txt("Label", s.rectTransform, "", 13, TextAnchor.MiddleCenter, new Color(0.05f, 0.05f, 0.05f));
-                Stretch(c.slotLabel[i].rectTransform, 0f, 0f, 0f, 0f);
-                c.slotCount[i] = Txt("Count", s.rectTransform, "", 15, TextAnchor.LowerRight, Color.white);
-                Stretch(c.slotCount[i].rectTransform, 2f, 1f, 3f, 1f);
+                var s = Img("Slot" + i, bagRect, new Color(0.12f, 0.12f, 0.16f, 0.9f));
+                Place(s.rectTransform, new Vector2(0f, 0f), new Vector2(8f + i * 60f, 8f), new Vector2(54f, 54f), new Vector2(0f, 0f));
+                slotBg[i] = s;
+                slotIcon[i] = Img("Icon", s.rectTransform, Color.clear);
+                slotIcon[i].rectTransform.sizeDelta = new Vector2(42f, 42f);
+                slotLabel[i] = Txt("Label", s.rectTransform, "", 13, TextAnchor.MiddleCenter, new Color(0.05f, 0.05f, 0.05f));
+                Stretch(slotLabel[i].rectTransform, 0f, 0f, 0f, 0f);
+                slotCount[i] = Txt("Count", s.rectTransform, "", 15, TextAnchor.LowerRight, Color.white);
+                Stretch(slotCount[i].rectTransform, 2f, 1f, 3f, 1f);
                 var key = Txt("Key", s.rectTransform, (i + 1).ToString(), 11, TextAnchor.UpperLeft, new Color(0.7f, 0.7f, 0.7f));
                 Stretch(key.rectTransform, 3f, 1f, 2f, 1f);
             }
-            var d2 = Img("Divider2", c.rect, new Color(1f, 1f, 1f, 0.15f));
-            Place(d2.rectTransform, new Vector2(0f, 0f), new Vector2(357f, 10f), new Vector2(2f, 52f), new Vector2(0f, 0f));
-
-            // Руны и дары
-            var hdr = Txt("BoostHeader", c.rect, "УСИЛЕНИЯ", 11, TextAnchor.UpperLeft, new Color(0.75f, 0.65f, 0.95f));
-            Place(hdr.rectTransform, new Vector2(0f, 0f), new Vector2(364f, 48f), new Vector2(90f, 14f), new Vector2(0f, 0f));
-            c.passives = Txt("Passives", c.rect, "", 11, TextAnchor.UpperLeft, new Color(0.95f, 0.85f, 0.6f));
-            c.passives.verticalOverflow = VerticalWrapMode.Truncate;
-            Place(c.passives.rectTransform, new Vector2(0f, 0f), new Vector2(364f, 6f), new Vector2(92f, 42f), new Vector2(0f, 0f));
-            return c;
         }
 
-        // ---------------- Обновление ----------------
+        private GameObject Overlay(string name, string title, out Text titleText, float alpha = 0.78f)
+        {
+            var panel = Img(name, root, new Color(0.02f, 0.015f, 0.03f, alpha)).gameObject;
+            Stretch((RectTransform)panel.transform, 0f, 0f, 0f, 0f);
+            titleText = Txt("Title", panel.transform, title, 60, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.4f));
+            Place(titleText.rectTransform, new Vector2(0.5f, 0.92f), Vector2.zero, new Vector2(1600f, 90f));
+            panel.SetActive(false);
+            return panel;
+        }
+
+        private void BuildSetupPanel()
+        {
+            setupPanel = Overlay("BattleSetup", "ВЫЗОВ НА ПАРТИЮ", out setupTitle);
+            var t = setupPanel.transform;
+            var mine = Txt("Mine", t, "ВАША КОЛОДА — выберите до 2 карт", 26, TextAnchor.MiddleLeft, Parchment);
+            Place(mine.rectTransform, new Vector2(0f, 0.82f), new Vector2(80f, 0f), new Vector2(900f, 40f), new Vector2(0f, 0.5f));
+            setupDeckRow = NewRect("DeckRow", t);
+            Place(setupDeckRow, new Vector2(0f, 0.5f), new Vector2(80f, 60f), new Vector2(10f, 10f), new Vector2(0f, 0.5f));
+            setupFoeInfo = Txt("Foe", t, "", 26, TextAnchor.MiddleRight, new Color(1f, 0.65f, 0.55f));
+            Place(setupFoeInfo.rectTransform, new Vector2(1f, 0.82f), new Vector2(-80f, 0f), new Vector2(900f, 40f), new Vector2(1f, 0.5f));
+            setupFoeRow = NewRect("FoeRow", t);
+            Place(setupFoeRow, new Vector2(1f, 0.5f), new Vector2(-80f, 60f), new Vector2(10f, 10f), new Vector2(1f, 0.5f));
+            setupControllers = Txt("Controllers", t, "", 26, TextAnchor.MiddleCenter, Color.white);
+            Place(setupControllers.rectTransform, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1700f, 80f));
+            var hint = Txt("Hint", t, "←/→ — карта  ·  Enter / A — взять или убрать  ·  Tab / Y — бросить кости и начать",
+                24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(hint.rectTransform, new Vector2(0.5f, 0.1f), Vector2.zero, new Vector2(1700f, 40f));
+        }
+
+        private void BuildLevelPanel()
+        {
+            levelPanel = Overlay("LevelUp", "НОВЫЙ УРОВЕНЬ!", out levelTitle);
+            var t = levelPanel.transform;
+            levelCard = MakeCard(t, new Vector2(260f, 360f), false);
+            Place(levelCard.rect, new Vector2(0.5f, 0.55f), new Vector2(-420f, 0f), new Vector2(260f, 360f));
+            string[] names = { "УРОН", "СКОРОСТЬ", "ЗДОРОВЬЕ" };
+            for (int i = 0; i < 3; i++)
+            {
+                var bg = Img("Opt" + i, t, new Color(0.1f, 0.08f, 0.07f, 0.95f));
+                Place(bg.rectTransform, new Vector2(0.5f, 0.55f), new Vector2(180f, 120f - i * 125f), new Vector2(640f, 110f));
+                levelOptBg[i] = bg;
+                var head = Txt("Head", bg.rectTransform, $"{i + 1}. {names[i]}", 34, TextAnchor.UpperLeft, Parchment);
+                Stretch(head.rectTransform, 20f, 10f, 20f, 50f);
+                levelOptText[i] = Txt("Body", bg.rectTransform, "", 22, TextAnchor.LowerLeft, new Color(0.8f, 0.8f, 0.8f));
+                Stretch(levelOptText[i].rectTransform, 20f, 50f, 20f, 12f);
+            }
+            levelInfo = Txt("Info", t, "", 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(levelInfo.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(1600f, 40f));
+        }
+
+        private void BuildRewardPanel()
+        {
+            rewardPanel = Overlay("CardReward", "РЕДКАЯ КАРТА — ВЫБЕРИТЕ ОДНУ", out _);
+            rewardRow = NewRect("Row", rewardPanel.transform);
+            Place(rewardRow, new Vector2(0.5f, 0.52f), Vector2.zero, new Vector2(10f, 10f));
+            var hint = Txt("Hint", rewardPanel.transform, "←/→ — выбор  ·  Enter / A — забрать карту", 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(hint.rectTransform, new Vector2(0.5f, 0.08f), Vector2.zero, new Vector2(1600f, 40f));
+        }
+
+        private void BuildDeckPanel()
+        {
+            deckPanel = Overlay("Deck", "КОЛОДА ОТЦА", out _);
+            deckGrid = NewRect("Grid", deckPanel.transform);
+            Place(deckGrid, new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(10f, 10f));
+            deckInfo = Txt("Info", deckPanel.transform, "", 24, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
+            Place(deckInfo.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(1700f, 80f));
+        }
+
+        private void BuildShopPanel()
+        {
+            shopPanel = Overlay("Shop", "ЛАВКА", out _);
+            shopList = NewRect("List", shopPanel.transform);
+            Place(shopList, new Vector2(0.5f, 0.8f), Vector2.zero, new Vector2(1100f, 10f), new Vector2(0.5f, 1f));
+            shopHint = Txt("Hint", shopPanel.transform, "", 28, TextAnchor.MiddleCenter, Parchment);
+            Place(shopHint.rectTransform, new Vector2(0.5f, 0.17f), Vector2.zero, new Vector2(1600f, 50f));
+            shopGold = Txt("Info", shopPanel.transform, "", 22, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(shopGold.rectTransform, new Vector2(0.5f, 0.09f), Vector2.zero, new Vector2(1600f, 40f));
+        }
+
+        // ---------------- Карта ----------------
+        private CardView MakeCard(Transform parent, Vector2 size, bool bars)
+        {
+            var v = new CardView();
+            v.frame = Img("Card", parent, new Color(0.6f, 0.5f, 0.3f));
+            v.rect = v.frame.rectTransform;
+            v.rect.sizeDelta = size;
+            v.inner = Img("Inner", v.rect, new Color(0.08f, 0.07f, 0.09f, 0.97f));
+            Stretch(v.inner.rectTransform, 4f, 4f, 4f, 4f);
+            float w = size.x, h = size.y;
+            float artH = Mathf.Round(h * (bars ? 0.38f : 0.42f));
+
+            v.title = Txt("Title", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.085f, 15f, 26f)), TextAnchor.UpperLeft, Parchment);
+            Place(v.title.rectTransform, new Vector2(0f, 1f), new Vector2(10f, -8f), new Vector2(w - 70f, 30f), new Vector2(0f, 1f));
+            v.level = Txt("Level", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.075f, 14f, 22f)), TextAnchor.UpperRight, new Color(0.8f, 0.7f, 1f));
+            Place(v.level.rectTransform, new Vector2(1f, 1f), new Vector2(-10f, -9f), new Vector2(70f, 28f), new Vector2(1f, 1f));
+
+            v.art = Img("Art", v.rect, Color.gray);
+            Place(v.art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(w - 20f, artH), new Vector2(0.5f, 1f));
+            v.art.preserveAspect = false;
+            v.initial = Txt("Initial", v.art.rectTransform, "", Mathf.RoundToInt(artH * 0.6f), TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f));
+            Stretch(v.initial.rectTransform, 0f, 0f, 0f, 0f);
+            v.badge = Txt("Badge", v.art.rectTransform, "", 16, TextAnchor.LowerRight, new Color(1f, 0.85f, 0.3f));
+            Stretch(v.badge.rectTransform, 4f, 4f, 6f, 4f);
+
+            float y = -38f - artH - 8f;
+            if (bars)
+            {
+                var hpBg = Img("HpBg", v.rect, new Color(0.18f, 0.03f, 0.03f, 1f)).rectTransform;
+                Place(hpBg, new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(w - 20f, 20f), new Vector2(0f, 1f));
+                v.hpFill = Img("HpFill", hpBg, new Color(0.85f, 0.15f, 0.15f)).rectTransform;
+                Stretch(v.hpFill, 0f, 0f, 0f, 0f);
+                v.hpText = Txt("HpText", hpBg, "", 15, TextAnchor.MiddleCenter, Color.white);
+                Stretch(v.hpText.rectTransform, 0f, 0f, 0f, 0f);
+                y -= 26f;
+            }
+            v.stats = Txt("Stats", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.064f, 13f, 19f)), TextAnchor.UpperLeft, new Color(0.88f, 0.86f, 0.8f));
+            float statsH = bars ? 40f : h + y - 34f;
+            Place(v.stats.rectTransform, new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(w - 20f, statsH), new Vector2(0f, 1f));
+            y -= statsH;
+            if (bars)
+            {
+                var xpBg = Img("XpBg", v.rect, new Color(0.1f, 0.05f, 0.15f, 1f)).rectTransform;
+                Place(xpBg, new Vector2(0f, 1f), new Vector2(10f, y - 2f), new Vector2(w - 20f, 6f), new Vector2(0f, 1f));
+                v.xpFill = Img("XpFill", xpBg, new Color(0.65f, 0.45f, 1f)).rectTransform;
+                Stretch(v.xpFill, 0f, 0f, 0f, 0f);
+                var abBg = Img("AbBg", v.rect, new Color(0.05f, 0.05f, 0.12f, 1f)).rectTransform;
+                Place(abBg, new Vector2(0f, 1f), new Vector2(10f, y - 11f), new Vector2(w - 20f, 6f), new Vector2(0f, 1f));
+                v.abImage = Img("AbFill", abBg, new Color(0.4f, 0.7f, 1f));
+                v.abFill = v.abImage.rectTransform;
+                Stretch(v.abFill, 0f, 0f, 0f, 0f);
+            }
+            v.foot = Txt("Foot", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.058f, 12f, 17f)), TextAnchor.LowerCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(v.foot.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(w - 16f, 40f), new Vector2(0.5f, 0f));
+
+            v.shade = Img("Shade", v.rect, new Color(0.05f, 0.03f, 0.06f, 0.92f));
+            Stretch(v.shade.rectTransform, 0f, 0f, 0f, 0f);
+            var shadeText = Txt("Text", v.shade.rectTransform, "КАРТА\nБИТА", 26, TextAnchor.MiddleCenter, new Color(0.8f, 0.35f, 0.3f));
+            Stretch(shadeText.rectTransform, 0f, 0f, 0f, 0f);
+            v.shade.gameObject.SetActive(false);
+            return v;
+        }
+
+        private static string Initial(ClassDefinition c) => c != null && !string.IsNullOrEmpty(c.displayName) ? c.displayName.Substring(0, 1) : "?";
+
+        private static string RarityName(CardRarity r) => r switch
+        {
+            CardRarity.Legendary => "<color=#FFB84D>★ легендарная</color>",
+            CardRarity.Shop => "<color=#7FC8FF>редкая</color>",
+            _ => "<color=#C8C0B0>наследство</color>"
+        };
+
+        private void SetArt(CardView v, ClassDefinition cls, Color tint)
+        {
+            v.art.sprite = cls != null ? cls.portrait : null;
+            v.art.color = v.art.sprite != null ? Color.white : Color.Lerp(tint, Color.black, 0.35f);
+            v.initial.text = v.art.sprite != null ? "" : Initial(cls);
+            v.frame.color = Color.Lerp(tint, new Color(0.6f, 0.5f, 0.3f), 0.35f);
+        }
+
+        /// <summary>Карта без бойца (колода, подготовка, прокачка): уровень, очки, базовые числа.</summary>
+        private void FillStatic(CardView v, HeroCard card, ClassDefinition cls, bool selected, bool cursor, string foot = null)
+        {
+            cls ??= card?.Class;
+            Color tint = cls != null ? cls.color : Color.gray;
+            SetArt(v, cls, tint);
+            v.title.text = cls != null ? cls.displayName : "?";
+            v.level.text = card != null ? $"ур. {card.level}" : "";
+            v.badge.text = card != null && card.unspent > 0 ? $"+{card.unspent} очк." : "";
+            sb.Clear();
+            if (card != null)
+            {
+                sb.Append($"Урон <b>{card.Damage:0}</b>  ·  HP <b>{card.MaxHealth:0}</b>\n");
+                sb.Append($"<color=#aaaaaa>прокачка: урон {card.dmgPts} · скор. {card.spdPts} · HP {card.hpPts}</color>\n");
+                sb.Append($"<color=#B89CFF>опыт {Mathf.FloorToInt(card.xp)}/{card.XpToNext:0}</color>\n");
+            }
+            if (cls != null)
+            {
+                sb.Append($"<color=#9EC5FF>{cls.abilityName}</color>");
+                if (!string.IsNullOrEmpty(cls.abilityDescription)) sb.Append($": {cls.abilityDescription}");
+            }
+            v.stats.text = sb.ToString();
+            v.foot.text = foot ?? (cls != null ? RarityName(cls.rarity) : "");
+            v.shade.gameObject.SetActive(false);
+            v.rect.localScale = Vector3.one * (cursor ? 1.08f : 1f);
+            if (cursor) v.frame.color = CursorColor;
+            v.inner.color = selected ? new Color(0.16f, 0.13f, 0.06f, 0.97f) : new Color(0.08f, 0.07f, 0.09f, 0.97f);
+        }
+
+        /// <summary>Карта бойца на доске: живые HP, урон с учётом кубика и баффов, опыт, перезарядка умения.</summary>
+        private void FillLive(CardView v, PlayerController p, BattleModifiers mods)
+        {
+            if (p == null) return;
+            var cls = p.ClassDef;
+            Color tint = p.Team == Team.Player ? p.IndexColor : (battle != null && battle.Trainer != null ? battle.Trainer.color : Color.red);
+            SetArt(v, cls, cls != null ? cls.color : tint);
+            v.frame.color = Color.Lerp(tint, Color.white, 0.15f);
+            v.title.text = cls != null ? cls.displayName : "?";
+            var card = p.Card;
+            v.level.text = card != null ? $"ур. {card.level}" : "";
+            v.badge.text = p.Team == Team.Player && p.Input != null ? (p.Input.IsHuman ? p.Input.DisplayName : "ИИ") : "";
+            float hp = p.Health.Current, max = p.Health.Max;
+            v.hpFill.anchorMax = new Vector2(max > 0f ? Mathf.Clamp01(hp / max) : 0f, 1f);
+            v.hpText.text = $"{Mathf.CeilToInt(hp)} / {Mathf.CeilToInt(max)}";
+            float dmg = p.Stats != null ? p.Stats.Damage * p.Stats.BuffDamageMul * mods.damageMul : 0f;
+            float aps = p.Stats != null && p.Stats.AttackCooldown > 0f ? 1f / p.Stats.AttackCooldown : 0f;
+            v.stats.text = $"Урон <b>{dmg:0}</b>  ·  {aps:0.0} уд/с";
+            v.xpFill.anchorMax = new Vector2(card != null ? card.XpNormalized : 0f, 1f);
+            float ready = p.Combat != null ? p.Combat.AbilityReady : 1f;
+            v.abFill.anchorMax = new Vector2(ready, 1f);
+            v.abImage.color = ready >= 1f ? new Color(0.5f, 0.85f, 1f) : new Color(0.25f, 0.35f, 0.6f);
+            v.foot.text = $"d20 = {mods.roll}: {mods.label}";
+
+            // Бита — карта переворачивается и темнеет.
+            float target = p.IsDowned ? 1f : 0f;
+            v.flip = Mathf.MoveTowards(v.flip, target, Time.unscaledDeltaTime * 3f);
+            float angle = v.flip * 180f;
+            v.rect.localRotation = Quaternion.Euler(0f, angle, 0f);
+            v.shade.gameObject.SetActive(angle > 90f);
+            if (angle > 90f) v.shade.rectTransform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        }
+
+        // =====================================================================
+        // Обновление
+        // =====================================================================
         private void Update()
         {
             if (gm == null || root == null) return;
-            float dt = Time.deltaTime;
+            if (battle == null) battle = BattleManager.Instance;
+            float dt = Time.unscaledDeltaTime;
+            var st = gm.State;
+            bool inBattle = battle != null && battle.InBattle;
 
-            UpdateLobby();
-            UpdatePerkPanel();
-            UpdateEndPanel();
-
-            // Анимация золота.
+            // Золото.
             goldPunch = Mathf.MoveTowards(goldPunch, 0f, dt * 4f);
             goldText.rectTransform.localScale = Vector3.one * (1f + 0.25f * goldPunch);
             goldCoin.localRotation = Quaternion.Euler(0f, 0f, 45f + goldPunch * 90f);
@@ -281,8 +416,8 @@ namespace DungeonJam
                 var c = goldDeltaText.color;
                 c.a = Mathf.Clamp01(goldDeltaTimer * 2f);
                 goldDeltaText.color = c;
+                if (goldDeltaTimer <= 0f) pendingDelta = 0;
             }
-
             if (messageTimer > 0f)
             {
                 messageTimer -= dt;
@@ -291,272 +426,306 @@ namespace DungeonJam
                 messageText.color = c;
             }
 
-            bool inGame = (gm.State == GameState.Playing || gm.State == GameState.Transition || gm.State == GameState.PerkSelect ||
-                           gm.State == GameState.Cutscene) && !gm.InPrologue;
-            enemiesText.text = inGame ? $"Врагов осталось: {gm.EnemiesAlive}" + (gm.ExitPortal != null && gm.ExitPortal.IsOpen ? "  ·  портал открыт" : "") : "";
+            // Баннер боя.
+            bool banner = inBattle && battle.Banner != null && Time.unscaledTime < battle.BannerTime;
+            bannerText.gameObject.SetActive(banner);
+            if (banner)
+            {
+                bannerText.text = battle.Banner;
+                float left = battle.BannerTime - Time.unscaledTime;
+                var c = bannerText.color;
+                c.a = Mathf.Clamp01(left * 2.5f);
+                bannerText.color = c;
+            }
 
-            // Карточки следуют за списком игроков (после пролога герой исчезает, приходят осколки).
-            for (int i = cards.Count - 1; i >= 0; i--)
-            {
-                if (i < gm.Players.Count && cards[i].player == gm.Players[i]) continue;
-                if (cards[i].rect != null) Destroy(cards[i].rect.gameObject);
-                cards.RemoveAt(i);
-            }
-            while (cards.Count < gm.Players.Count) cards.Add(CreateCard(gm.Players[cards.Count]));
-            for (int i = 0; i < cards.Count; i++)
-            {
-                cards[i].rect.anchoredPosition = new Vector2((i - (cards.Count - 1) * 0.5f) * 470f, 14f);
-                UpdateCard(cards[i]);
-            }
+            // Регион / соперник.
+            if (inBattle) regionText.text = $"<size=22><color=#aaaaaa>Партия против</color></size>\n{battle.Trainer.displayName}" +
+                                            (string.IsNullOrEmpty(battle.Trainer.title) ? "" : $" <size=22><color=#aaaaaa>· {battle.Trainer.title}</color></size>");
+            else regionText.text = gm.Region >= 0 && gm.regionNames != null && gm.Region < gm.regionNames.Length ? gm.regionNames[gm.Region] : "";
+
+            bool menus = st == GameState.BattleSetup || st == GameState.LevelUp || st == GameState.CardReward || st == GameState.Deck || st == GameState.Shop;
+            bagRect.gameObject.SetActive(!menus && (st == GameState.Overworld || st == GameState.Playing || st == GameState.BattleIntro));
+            UpdateBag(inBattle);
+            UpdateHint(st, inBattle);
+            UpdateBattleCards(inBattle && (st == GameState.Playing || st == GameState.BattleIntro || st == GameState.BattleEnd || st == GameState.Cutscene));
+
+            UpdateSetup(st == GameState.BattleSetup && inBattle);
+            UpdateLevelUp(st == GameState.LevelUp);
+            UpdateReward(st == GameState.CardReward);
+            UpdateDeck(st == GameState.Deck);
+            UpdateShop(st == GameState.Shop && VillageShop.Current != null);
         }
 
-        private void UpdateCard(PlayerCard c)
+        private void UpdateHint(GameState st, bool inBattle)
         {
-            var p = c.player;
-            if (p == null) { c.rect.gameObject.SetActive(false); return; }
+            string h = "";
+            if (st == GameState.Overworld) h = "WASD / стик — идти  ·  E / X — говорить  ·  Tab / Y — колода";
+            else if (st == GameState.Playing && inBattle) h = "ЛКМ / RT — атака  ·  ПКМ, Q / LB — умение  ·  Пробел / A — рывок";
+            hintText.text = h;
+        }
 
-            c.hpFill.anchorMax = new Vector2(p.Health.Normalized, 1f);
-            if (p.Progression != null)
-            {
-                c.xpFill.anchorMax = new Vector2(p.Progression.XpNormalized, 1f);
-                c.levelText.text = $"Ур. {p.Progression.Level}";
-            }
-            if (p.IsDowned)
-            {
-                c.hpText.text = "ПОВЕРЖЕН — союзник: удерживать E / B";
-                c.abilityFill.anchorMax = new Vector2(p.ReviveProgress, 1f);
-                c.abilityImage.color = new Color(0.4f, 1f, 0.5f);
-            }
-            else
-            {
-                string armor = p.Stats != null && p.Stats.Armor > 0.005f ? $"   <color=#9EC5FF>броня {p.Stats.Armor * 100f:0}%</color>" : "";
-                c.hpText.text = $"{Mathf.CeilToInt(p.Health.Current)} / {Mathf.CeilToInt(p.Health.Max)}{armor}";
-                float ready = p.Combat != null ? p.Combat.AbilityReady : 1f;
-                c.abilityFill.anchorMax = new Vector2(ready, 1f);
-                c.abilityImage.color = ready >= 1f ? new Color(0.5f, 0.85f, 1f) : new Color(0.25f, 0.35f, 0.6f);
-            }
-
-            // Снаряжение
-            var eq = p.Equipment;
-            sb.Clear();
-            for (int i = 0; i < 2; i++)
-            {
-                var item = eq != null ? eq.Get(i == 0 ? EquipmentSlot.Weapon : EquipmentSlot.Armor) : null;
-                c.gearBorder[i].color = item != null ? item.Color : new Color(0.25f, 0.25f, 0.25f);
-                c.gearLabel[i].text = item != null ? item.def.shortName : "—";
-                c.gearLabel[i].color = item != null ? item.Color : new Color(0.5f, 0.5f, 0.5f);
-                if (item != null)
-                {
-                    if (sb.Length > 0) sb.Append("  ·  ");
-                    sb.Append("<color=#").Append(RarityInfo.Hex(item.rarity)).Append('>').Append(item.Name).Append("</color>");
-                }
-            }
-            if (p.Stats != null)
-                sb.Append($"\n<color=#aaaaaa>урон {p.Stats.Damage:0} · крит {p.Stats.CritChance * 100f:0}%</color>");
-            c.gearNames.text = sb.ToString();
-
-            // Расходники
-            var inv = p.Inventory;
-            if (inv == null) return;
+        private void UpdateBag(bool inBattle)
+        {
+            Inventory inv = null;
+            if (inBattle)
+                foreach (var p in gm.Players) if (p != null && p.Input != null && p.Input.IsHuman) { inv = p.Inventory; break; }
             for (int i = 0; i < Inventory.SlotCount; i++)
             {
-                var s = inv.Slots[i];
-                c.slotBg[i].color = i == inv.Selected ? new Color(0.95f, 0.75f, 0.3f, 0.95f) : new Color(0.12f, 0.12f, 0.16f, 0.9f);
-                c.slotIcon[i].color = s.IsEmpty ? Color.clear : s.item.color;
-                c.slotLabel[i].text = s.IsEmpty ? "" : s.item.shortName;
-                c.slotCount[i].text = s.IsEmpty || s.count <= 1 ? "" : "x" + s.count;
-            }
-
-            // Руны + дары
-            sb.Clear();
-            var counted = new Dictionary<ItemDefinition, int>();
-            foreach (var it in inv.Passives) counted[it] = counted.TryGetValue(it, out var n) ? n + 1 : 1;
-            int col = 0;
-            foreach (var kv in counted) AppendBoost(kv.Key.shortName, kv.Key.color, kv.Value, ref col);
-            if (p.Stats != null) foreach (var kv in p.Stats.Perks) AppendBoost(kv.Key.shortName, kv.Key.color, kv.Value, ref col);
-            if (col == 0) sb.Append("<color=#666666>нет</color>");
-            c.passives.text = sb.ToString();
-        }
-
-        private void AppendBoost(string name, Color color, int count, ref int col)
-        {
-            sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(color)).Append('>').Append(name);
-            if (count > 1) sb.Append("×").Append(count);
-            sb.Append("</color>");
-            sb.Append(++col % 2 == 0 ? "\n" : " ");
-        }
-
-        // ---------------- Выбор дара ----------------
-        private void BuildPerkPanel()
-        {
-            perkPanel = Img("PerkSelect", root, new Color(0f, 0f, 0f, 0.7f)).gameObject;
-            Stretch((RectTransform)perkPanel.transform, 0f, 0f, 0f, 0f);
-            var title = Txt("Title", perkPanel.transform, "ВЫБЕРИТЕ ДАР", 72, TextAnchor.MiddleCenter, new Color(1f, 0.75f, 0.35f));
-            Place(title.rectTransform, new Vector2(0.5f, 0.93f), Vector2.zero, new Vector2(1400f, 90f));
-            var hint = Txt("Hint", perkPanel.transform, "Влево/вправо или D-pad — выбор  ·  Enter / A — взять  ·  1–3 — быстрый выбор", 24,
-                TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
-            Place(hint.rectTransform, new Vector2(0.5f, 0.865f), Vector2.zero, new Vector2(1600f, 36f));
-            perkPanel.SetActive(false);
-        }
-
-        private void RebuildPerkColumns()
-        {
-            foreach (var go in perkColumnObjects) Destroy(go);
-            perkColumnObjects.Clear();
-            perkCards.Clear();
-            int n = gm.PerkOffers.Count;
-            for (int i = 0; i < n; i++)
-            {
-                var o = gm.PerkOffers[i];
-                float x = (i - (n - 1) * 0.5f) * 450f;
-                var header = Txt("Player" + i, perkPanel.transform,
-                    $"ИГРОК {o.player.PlayerIndex + 1} · {o.player.ClassDef.displayName}", 28, TextAnchor.MiddleCenter, o.player.IndexColor);
-                Place(header.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, 262f), new Vector2(420f, 40f));
-                perkColumnObjects.Add(header.gameObject);
-
-                var cardsForOffer = new List<PerkCardUI>();
-                for (int j = 0; j < o.options.Count; j++)
-                {
-                    var perk = o.options[j];
-                    var bg = Img("Perk", perkPanel.transform, PanelColor);
-                    Place(bg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, 160f - j * 146f), new Vector2(420f, 136f));
-                    var accent = Img("Accent", bg.rectTransform, perk.color);
-                    Place(accent.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(6f, 136f), new Vector2(0f, 0.5f));
-                    int stacks = o.player.Stats != null ? o.player.Stats.Stacks(perk) : 0;
-                    string cls = perk.requiredClass != null ? perk.requiredClass.displayName : "Общий";
-                    var name = Txt("Name", bg.rectTransform, $"{j + 1}.  {perk.displayName}", 26, TextAnchor.UpperLeft, perk.color);
-                    Stretch(name.rectTransform, 22f, 12f, 12f, 90f);
-                    var desc = Txt("Desc", bg.rectTransform, perk.description, 19, TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.9f));
-                    Stretch(desc.rectTransform, 22f, 50f, 12f, 28f);
-                    var foot = Txt("Foot", bg.rectTransform, $"{cls}   ·   {stacks}/{perk.maxStacks}", 15, TextAnchor.LowerLeft, new Color(0.6f, 0.6f, 0.65f));
-                    Stretch(foot.rectTransform, 22f, 100f, 12f, 10f);
-                    perkColumnObjects.Add(bg.gameObject);
-                    cardsForOffer.Add(new PerkCardUI { bg = bg });
-                }
-                var status = Txt("Status" + i, perkPanel.transform, "", 26, TextAnchor.MiddleCenter, new Color(0.5f, 1f, 0.6f));
-                Place(status.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, 160f - o.options.Count * 146f + 46f), new Vector2(420f, 40f));
-                perkColumnObjects.Add(status.gameObject);
-                cardsForOffer.Add(new PerkCardUI { status = status });
-                perkCards.Add(cardsForOffer);
+                var s = gm.Bag[i];
+                bool sel = inv != null && i == inv.Selected;
+                slotBg[i].color = sel ? new Color(0.95f, 0.75f, 0.3f, 0.95f) : new Color(0.12f, 0.12f, 0.16f, 0.9f);
+                slotIcon[i].color = s.IsEmpty ? Color.clear : s.item.color;
+                slotLabel[i].text = s.IsEmpty ? "" : s.item.shortName;
+                slotCount[i].text = s.IsEmpty || s.count <= 1 ? "" : "x" + s.count;
             }
         }
 
-        private void UpdatePerkPanel()
+        private void UpdateBattleCards(bool show)
         {
-            bool show = gm.State == GameState.PerkSelect;
-            if (perkPanel.activeSelf != show)
-            {
-                perkPanel.SetActive(show);
-                if (show) RebuildPerkColumns();
-            }
-            if (!show) return;
-            for (int i = 0; i < perkCards.Count && i < gm.PerkOffers.Count; i++)
-            {
-                var o = gm.PerkOffers[i];
-                var list = perkCards[i];
-                for (int j = 0; j < o.options.Count; j++)
-                {
-                    bool sel = j == o.selected;
-                    Color pc = o.player.IndexColor;
-                    list[j].bg.color = o.confirmed
-                        ? (sel ? new Color(pc.r * 0.45f, pc.g * 0.45f, pc.b * 0.45f, 0.95f) : new Color(0.02f, 0.02f, 0.03f, 0.5f))
-                        : (sel ? new Color(pc.r * 0.35f, pc.g * 0.35f, pc.b * 0.35f, 0.95f) : PanelColor);
-                    list[j].bg.rectTransform.localScale = Vector3.one * (sel && !o.confirmed ? 1.04f : 1f);
-                }
-                list[list.Count - 1].status.text = o.confirmed ? "ВЫБРАНО" : "";
-            }
-        }
-
-        private void UpdateLobby()
-        {
-            bool show = gm.State == GameState.Lobby;
-            if (lobbyPanel.activeSelf != show) lobbyPanel.SetActive(show);
+            playerRow.gameObject.SetActive(show);
+            enemyRow.gameObject.SetActive(show);
+            mobsText.text = "";
             if (!show) return;
 
-            for (int i = 0; i < lobbyCardText.Count; i++)
+            Sync(playerCards, playerCardOwners, gm.Players, playerRow, new Vector2(240f, 300f));
+            for (int i = 0; i < playerCards.Count; i++)
             {
-                if (i < gm.Lobby.Count)
+                playerCards[i].rect.anchoredPosition = new Vector2((i - (playerCards.Count - 1) * 0.5f) * 256f, 150f);
+                FillLive(playerCards[i], playerCardOwners[i], battle.PlayerMods);
+            }
+            Sync(enemyCards, enemyCardOwners, battle.EnemyHeroes, enemyRow, new Vector2(180f, 230f));
+            for (int i = 0; i < enemyCards.Count; i++)
+            {
+                enemyCards[i].rect.anchoredPosition = new Vector2(-90f - (enemyCards.Count - 1 - i) * 190f, -115f);
+                FillLive(enemyCards[i], enemyCardOwners[i], battle.EnemyMods);
+            }
+            int mobs = 0;
+            foreach (var e in battle.Mobs) if (e != null && !e.IsDead) mobs++;
+            if (battle.Mobs.Count > 0) mobsText.text = $"Мобы соперника: {mobs} / {battle.Mobs.Count}";
+        }
+
+        private void Sync(List<CardView> views, List<PlayerController> owners, List<PlayerController> source, RectTransform parent, Vector2 size)
+        {
+            bool same = owners.Count == source.Count;
+            for (int i = 0; same && i < source.Count; i++) same = owners[i] == source[i];
+            if (same) return;
+            foreach (var v in views) Destroy(v.rect.gameObject);
+            views.Clear();
+            owners.Clear();
+            foreach (var p in source)
+            {
+                var v = MakeCard(parent, size, true);
+                Place(v.rect, new Vector2(0.5f, 0.5f), Vector2.zero, size);
+                views.Add(v);
+                owners.Add(p);
+            }
+        }
+
+        // ---------------- Подготовка к бою ----------------
+        private void UpdateSetup(bool show)
+        {
+            setupPanel.SetActive(show);
+            if (!show) { setupBuiltFor = null; return; }
+            var tr = battle.Trainer;
+            if (setupBuiltFor != tr || setupCards.Count != gm.Deck.Count)
+            {
+                setupBuiltFor = tr;
+                foreach (var v in setupCards) Destroy(v.rect.gameObject);
+                foreach (var v in setupFoes) Destroy(v.rect.gameObject);
+                setupCards.Clear();
+                setupFoes.Clear();
+                float w = gm.Deck.Count > 4 ? 170f : 200f;
+                for (int i = 0; i < gm.Deck.Count; i++)
                 {
-                    var s = gm.Lobby[i];
-                    var cls = gm.classes[s.classIndex];
-                    string ready = s.ready ? "<color=#7CFC7C><b>ГОТОВ</b></color>" : "<color=#bbbbbb>Enter / A — готов</color>";
-                    lobbyCardText[i].text =
-                        $"<color=#{ColorUtility.ToHtmlStringRGB(GameManager.PlayerColors[i])}><b>ИГРОК {i + 1}</b></color>  <size=18>({s.input.DisplayName})</size>\n\n" +
-                        $"<size=36><b>‹  {cls.displayName}  ›</b></size>\n\n<size=19>{cls.description}</size>\n\n" +
-                        $"<size=17>Умение: {cls.abilityName}</size>\n\n{ready}";
-                    var bc = cls.color * 0.35f;
-                    bc.a = 0.9f;
-                    lobbyCardBg[i].color = bc;
+                    var v = MakeCard(setupDeckRow, new Vector2(w, w * 1.45f), false);
+                    v.rect.pivot = new Vector2(0f, 0.5f);
+                    v.rect.anchorMin = v.rect.anchorMax = new Vector2(0f, 0.5f);
+                    v.rect.anchoredPosition = new Vector2((i % 4) * (w + 14f), i < 4 ? 0f : -(w * 1.45f + 14f));
+                    setupCards.Add(v);
                 }
-                else
+                var foes = tr.BuildCards();
+                for (int i = 0; i < foes.Length; i++)
                 {
-                    lobbyCardText[i].text = "<color=#777777>Свободно\n\nEnter / Пробел\nили A на геймпаде</color>";
-                    lobbyCardBg[i].color = new Color(0.03f, 0.03f, 0.05f, 0.5f);
+                    var v = MakeCard(setupFoeRow, new Vector2(170f, 250f), false);
+                    v.rect.pivot = new Vector2(1f, 0.5f);
+                    v.rect.anchorMin = v.rect.anchorMax = new Vector2(1f, 0.5f);
+                    v.rect.anchoredPosition = new Vector2(-(foes.Length - 1 - i) * 182f, 0f);
+                    FillStatic(v, foes[i], null, false, false, "<color=#FF9988>соперник</color>");
+                    setupFoes.Add(v);
+                }
+                setupTitle.text = $"ВЫЗОВ: {tr.displayName.ToUpper()}";
+                sb.Clear();
+                sb.Append(tr.displayName);
+                if (!string.IsNullOrEmpty(tr.title)) sb.Append($" · {tr.title}");
+                if (tr.mobs != null && tr.mobs.Length > 0)
+                {
+                    sb.Append("\n<size=20><color=#ddbbaa>+ мобы: ");
+                    bool first = true;
+                    foreach (var m in tr.mobs)
+                    {
+                        if (m == null || m.enemy == null) continue;
+                        if (!first) sb.Append(", ");
+                        sb.Append(m.enemy.displayName).Append(" ×").Append(m.count);
+                        if (m.elite) sb.Append(" (элита)");
+                        first = false;
+                    }
+                    sb.Append("</color></size>");
+                }
+                setupFoeInfo.text = sb.ToString();
+            }
+            for (int i = 0; i < setupCards.Count; i++)
+            {
+                int slot = battle.Selected.IndexOf(i);
+                string foot = slot >= 0 ? $"<color=#FFD966>В БОЙ · герой {slot + 1}</color>" : null;
+                FillStatic(setupCards[i], gm.Deck[i], null, slot >= 0, i == battle.Cursor, foot);
+            }
+            string first2 = battle.FirstInput != null ? battle.FirstInput.DisplayName : "—";
+            string second = battle.SecondInput != null
+                ? $"<color=#7CFC7C>{battle.SecondInput.DisplayName}</color> <size=20>(Esc / B на нём — отдать ИИ)</size>"
+                : "<color=#aaaaaa>ИИ</color> <size=20>(второй контроллер: Enter / A — взять героя)</size>";
+            setupControllers.text = $"Герой 1: <b>{first2}</b>     ·     Герой 2: {second}";
+        }
+
+        // ---------------- Повышение уровня ----------------
+        private void UpdateLevelUp(bool show)
+        {
+            levelPanel.SetActive(show);
+            if (!show || battle == null || battle.LevelUpQueue.Count == 0) return;
+            var card = battle.LevelUpQueue[0];
+            FillStatic(levelCard, card, null, true, false);
+            levelTitle.text = $"{card.Name.ToUpper()} — УРОВЕНЬ {card.level}";
+            string[] body =
+            {
+                $"+{HeroCard.DamagePerPoint * 100f:0}% урона атак и умений   <color=#aaaaaa>(сейчас {card.dmgPts})</color>",
+                $"+{HeroCard.SpeedPerPoint * 100f:0}% бега, +{HeroCard.AttackSpeedPerPoint * 100f:0}% скорости атаки   <color=#aaaaaa>(сейчас {card.spdPts})</color>",
+                $"+{HeroCard.HealthPerPoint * 100f:0}% здоровья   <color=#aaaaaa>(сейчас {card.hpPts})</color>"
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                bool cur = i == battle.StatCursor;
+                levelOptBg[i].color = cur ? new Color(0.35f, 0.25f, 0.08f, 0.97f) : new Color(0.1f, 0.08f, 0.07f, 0.95f);
+                levelOptBg[i].rectTransform.localScale = Vector3.one * (cur ? 1.04f : 1f);
+                levelOptText[i].text = body[i];
+            }
+            int more = battle.LevelUpQueue.Count - 1;
+            levelInfo.text = $"Очков: <b>{card.unspent}</b>" + (more > 0 ? $"  ·  ещё карт с очками: {more}" : "") +
+                             "     ↑/↓ — выбор  ·  Enter / A — вложить  ·  1–3 — сразу";
+        }
+
+        // ---------------- Награда босса ----------------
+        private void UpdateReward(bool show)
+        {
+            rewardPanel.SetActive(show);
+            if (!show) { rewardBuiltCount = -1; return; }
+            var list = battle.RewardChoices;
+            if (rewardBuiltCount != list.Count)
+            {
+                rewardBuiltCount = list.Count;
+                foreach (var v in rewardCards) Destroy(v.rect.gameObject);
+                rewardCards.Clear();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var v = MakeCard(rewardRow, new Vector2(300f, 440f), false);
+                    Place(v.rect, new Vector2(0.5f, 0.5f), new Vector2((i - (list.Count - 1) * 0.5f) * 340f, 0f), new Vector2(300f, 440f));
+                    rewardCards.Add(v);
                 }
             }
-
-            lobbyCompanions.text = "Невыбранные осколки идут рядом призраками.  Помощь в бою: " +
-                (gm.CompanionsHelp ? "<color=#7CFC7C><b>ВКЛ</b></color>" : "<color=#ff7a6a><b>ВЫКЛ</b></color>") +
-                "  <color=#9aa0aa>— Tab / Y</color>";
-            lobbyStatus.text = gm.LobbyCountdown > 0f ? $"Начало через {Mathf.CeilToInt(gm.LobbyCountdown)}..."
-                : gm.Lobby.Count == 0 ? "Ожидание игроков..."
-                : "Все игроки должны подтвердить готовность";
+            for (int i = 0; i < list.Count; i++)
+            {
+                var cls = list[i];
+                FillStatic(rewardCards[i], null, cls, false, i == battle.RewardCursor);
+                rewardCards[i].stats.text = $"{cls.description}\n\n<color=#9EC5FF>{cls.abilityName}</color>: {cls.abilityDescription}";
+            }
         }
 
-        private void UpdateEndPanel()
+        // ---------------- Колода ----------------
+        private void UpdateDeck(bool show)
         {
-            bool over = gm.State == GameState.GameOver || gm.State == GameState.Victory;
-            if (endPanel.activeSelf != over) endPanel.SetActive(over);
-            if (!over) return;
-            bool win = gm.State == GameState.Victory;
-            endTitle.text = win ? "ПОБЕДА!" : "ВСЕ ОСКОЛКИ ПАЛИ";
-            endTitle.color = win ? new Color(1f, 0.8f, 0.3f) : new Color(0.9f, 0.25f, 0.2f);
-            var story = StoryDirector.Instance;
-            string flavor = win
-                ? "<color=#FFD98C><i>Осколки выходят через парадную дверь — вместе.</i></color>"
-                : story != null && !string.IsNullOrEmpty(story.DefeatTaunt)
-                    ? $"<color=#FF8070><i>Повелитель: «{story.DefeatTaunt}»</i></color>"
-                    : "";
-            endBody.text = $"{flavor}\n\nДостигнутый этаж: {gm.LevelIndex + 1} / {gm.levels.Length}   ·   Собрано золота: {gm.TotalGoldCollected}\n\n" +
-                           "<color=#bbbbbb>Enter / A — заново      Esc / B — в главное меню</color>";
+            deckPanel.SetActive(show);
+            if (!show) { deckBuiltCount = -1; return; }
+            if (deckBuiltCount != gm.Deck.Count)
+            {
+                deckBuiltCount = gm.Deck.Count;
+                foreach (var v in deckCards) Destroy(v.rect.gameObject);
+                deckCards.Clear();
+                int n = gm.Deck.Count, perRow = Mathf.Min(5, Mathf.Max(1, n));
+                float w = 230f, h = 330f;
+                for (int i = 0; i < n; i++)
+                {
+                    int r = i / perRow, c = i % perRow;
+                    int inRow = Mathf.Min(perRow, n - r * perRow);
+                    var v = MakeCard(deckGrid, new Vector2(w, h), false);
+                    Place(v.rect, new Vector2(0.5f, 0.5f), new Vector2((c - (inRow - 1) * 0.5f) * (w + 18f), -r * (h + 18f) + (n > perRow ? (h + 18f) * 0.5f : 0f)), new Vector2(w, h));
+                    deckCards.Add(v);
+                }
+            }
+            for (int i = 0; i < deckCards.Count; i++) FillStatic(deckCards[i], gm.Deck[i], null, false, i == gm.DeckCursor);
+            var cur = gm.DeckCursor < gm.Deck.Count ? gm.Deck[gm.DeckCursor] : null;
+            string spend = cur != null && cur.unspent > 0 ? "Enter / A — вложить очки  ·  " : "";
+            deckInfo.text = $"Карт: {gm.Deck.Count}  ·  ←/→ — листать  ·  {spend}Tab / Esc — закрыть\n" +
+                            "<size=20><color=#aaaaaa>Опыт получают только карты, участвовавшие в партии. Новые карты — у торговца и от боссов регионов.</color></size>";
         }
 
+        // ---------------- Лавка ----------------
+        private void UpdateShop(bool show)
+        {
+            shopPanel.SetActive(show);
+            if (!show) { shopBuiltCount = -1; return; }
+            var shop = VillageShop.Current;
+            if (shopBuiltCount != shop.Offers.Count)
+            {
+                shopBuiltCount = shop.Offers.Count;
+                foreach (var r in shopRows) Destroy(r.gameObject);
+                shopRows.Clear();
+                shopRowText.Clear();
+                for (int i = 0; i < shop.Offers.Count; i++)
+                {
+                    var bg = Img("Row" + i, shopList, new Color(0.1f, 0.08f, 0.07f, 0.95f));
+                    Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -i * 86f), new Vector2(1100f, 78f), new Vector2(0.5f, 1f));
+                    var t = Txt("Text", bg.rectTransform, "", 24, TextAnchor.MiddleLeft, Parchment);
+                    Stretch(t.rectTransform, 24f, 4f, 24f, 4f);
+                    shopRows.Add(bg);
+                    shopRowText.Add(t);
+                }
+            }
+            for (int i = 0; i < shop.Offers.Count; i++)
+            {
+                var o = shop.Offers[i];
+                bool cur = i == shop.Cursor;
+                bool afford = gm.Gold >= o.price;
+                shopRows[i].color = cur ? new Color(0.35f, 0.25f, 0.08f, 0.97f) : new Color(0.1f, 0.08f, 0.07f, 0.95f);
+                string kind = o.hero != null ? "<color=#7FC8FF>карта героя</color>" : "<color=#9be39b>зелье</color>";
+                string price = $"<color=#{(afford ? "FFD966" : "FF7766")}>{o.price} з.</color>";
+                shopRowText[i].text = $"<color=#{ColorUtility.ToHtmlStringRGB(o.Color)}><b>{o.Name}</b></color>  <size=18>{kind}</size>   " +
+                                      $"<size=18><color=#bbbbbb>{o.Description}</color></size>\n{price}";
+            }
+            shopHint.text = shop.Hint;
+            shopGold.text = $"Золото: {gm.Gold}  ·  ↑/↓ — выбор  ·  Enter / A — купить  ·  Esc / B — уйти";
+        }
+
+        // ---------------- События ----------------
         private void OnGoldChanged(int total, int delta)
         {
             goldText.text = total.ToString();
-            if (delta == 0) return;
-            if (delta > 0)
-            {
-                goldPunch = 1f;
-                pendingDelta = (goldDeltaTimer > 0f && pendingDelta > 0 ? pendingDelta : 0) + delta;
-                goldDeltaText.text = "+" + pendingDelta;
-                goldDeltaText.color = GoldColor;
-            }
-            else
-            {
-                pendingDelta = 0;
-                goldDeltaText.text = delta.ToString();
-                goldDeltaText.color = new Color(1f, 0.4f, 0.35f);
-            }
-            goldDeltaTimer = 1.2f;
+            goldPunch = 1f;
+            pendingDelta += delta;
+            goldDeltaText.text = pendingDelta >= 0 ? $"+{pendingDelta}" : pendingDelta.ToString();
+            goldDeltaText.color = pendingDelta >= 0 ? GoldColor : new Color(1f, 0.45f, 0.4f);
+            goldDeltaTimer = 1.4f;
         }
 
         private void ShowMessage(string text)
         {
             messageText.text = text;
-            messageTimer = 3f;
             messageText.color = Color.white;
+            messageTimer = 2.8f;
         }
 
-        private void RefreshLevel()
-        {
-            if (gm == null || levelText == null || gm.ActiveLevel == null) return;
-            levelText.text = gm.InPrologue
-                ? $"Пролог  ·  {gm.ActiveLevel.displayName}"
-                : $"Глубина {gm.levels.Length - gm.LevelIndex}  ·  {gm.CurrentLevel.displayName}";
-        }
+        private void OnRegionChanged(int region) { }
 
-        // ---------------- Помощники uGUI ----------------
+        // =====================================================================
+        // Утилиты uGUI (используются и другими экранами)
+        // =====================================================================
         public static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
