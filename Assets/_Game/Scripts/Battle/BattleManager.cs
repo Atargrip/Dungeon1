@@ -86,12 +86,22 @@ namespace DungeonJam
             Selected.Clear();
             for (int i = 0; i < gm.Deck.Count && Selected.Count < maxPlayerHeroes; i++) Selected.Add(i);
             Cursor = 0;
-            FirstInput = DeviceInput(gm.HeroInput != null ? gm.HeroInput.Device : Keyboard.current);
+            FirstInput = HeroDeviceInput();
             SecondInput = null;
             inputGuard = Time.unscaledTime + 0.35f;
             gm.SetState(GameState.BattleSetup);
             AudioManager.Play(SoundId.UiConfirm);
             Changed?.Invoke();
+        }
+
+        /// <summary>Ввод первого игрока — устройство, которым сейчас управляют ГГ.</summary>
+        private PlayerInputSource HeroDeviceInput() => DeviceInput(gm.HeroInput != null ? gm.HeroInput.Device : Keyboard.current);
+
+        /// <summary>FirstInput не сериализуется: после перекомпиляции во время Play Mode он может пропасть — восстанавливаем.</summary>
+        private PlayerInputSource EnsureFirstInput()
+        {
+            if (FirstInput == null || (FirstInput.Device != null && !FirstInput.Device.added)) FirstInput = HeroDeviceInput();
+            return FirstInput;
         }
 
         /// <summary>Ввод, привязанный к одному устройству (ГГ в мире управляется любым — в бою второй контроллер свой).</summary>
@@ -117,7 +127,7 @@ namespace DungeonJam
         private void UpdateSetup()
         {
             if (Time.unscaledTime < inputGuard) return;
-            var input = FirstInput;
+            var input = EnsureFirstInput();
             int n = gm.Deck.Count;
             if (n == 0) return;
             int h = input.MenuHorizontal + input.MenuVertical;
@@ -229,7 +239,7 @@ namespace DungeonJam
             {
                 var card = gm.Deck[Selected[i]];
                 if (card.Class == null) continue;
-                PlayerInputSource input = i == 0 ? FirstInput : SecondInput ?? new AIHeroInput(0.65f);
+                PlayerInputSource input = i == 0 ? EnsureFirstInput() : SecondInput ?? new AIHeroInput(0.65f);
                 var p = SpawnHero(card, input, Team.Player, i, Arena.playerSpawns[i], GameManager.PlayerColors[i % GameManager.PlayerColors.Length]);
                 gm.Players.Add(p);
                 PlayerCards.Add(card);
@@ -410,7 +420,7 @@ namespace DungeonJam
             while (gm.State == GameState.LevelUp) yield return null;
         }
 
-        private PlayerInputSource MenuInput => FirstInput ?? gm.HeroInput;
+        private PlayerInputSource MenuInput => EnsureFirstInput() ?? gm.HeroInput;
 
         private void UpdateLevelUp()
         {
