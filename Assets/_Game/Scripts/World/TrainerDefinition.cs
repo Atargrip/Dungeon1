@@ -34,10 +34,12 @@ namespace DungeonJam
         [Tooltip("Модель NPC в мире (жители, или модель героя)")]
         public GameObject modelPrefab;
         [Range(0.4f, 2f)] public float voicePitch = 1f;
-        [Tooltip("0 — деревня, 1 — луг, 2 — лес")]
+        [Tooltip("0 — деревня, 1 — луг, 2 — лес/пещера, 3 — горы")]
         public int region;
         [Tooltip("Вызывает только после победы над этими NPC")]
         public TrainerDefinition[] requires;
+        [Tooltip("Страж прохода: примет вызов, когда обыграно столько обычных NPC его региона")]
+        [Min(0)] public int requiredWins;
 
         [Header("Колода")]
         public HeroSpec[] heroes;
@@ -55,6 +57,10 @@ namespace DungeonJam
         [Tooltip("Региональный босс: после победы — выбор одной редкой карты, и открывается проход дальше")]
         public bool isRegionBoss;
         public ClassDefinition[] bossChoices;
+        [Tooltip("Побеждённый NPC соглашается сыграть ещё раз")]
+        public bool rematch = true;
+        [Range(0f, 1f)] [Tooltip("Доля золота и опыта за повторную победу")]
+        public float rematchRewardMul = 0.5f;
 
         [Header("Вызов")]
         [Tooltip("Замечает ГГ и сам подходит (иначе — только по E / B)")]

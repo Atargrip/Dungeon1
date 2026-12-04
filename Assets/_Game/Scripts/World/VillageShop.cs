@@ -28,6 +28,22 @@ namespace DungeonJam
         private TextMesh label;
         private float guard;
 
+        /// <summary>Прилавок с торговцем за ним (торговец — на merchantOffset позади по локальному +Z).</summary>
+        public static VillageShop Spawn(GameObject stallPrefab, GameObject merchantModel, Vector3 pos, float yaw, float merchantOffset, Transform parent)
+        {
+            var rot = Quaternion.Euler(0f, yaw, 0f);
+            var stall = stallPrefab != null ? Instantiate(stallPrefab, pos, rot, parent) : null;
+            if (stall == null)
+            {
+                stall = new GameObject("Shop");
+                stall.transform.SetParent(parent, false);
+                stall.transform.SetPositionAndRotation(pos, rot);
+            }
+            if (merchantModel != null)
+                Instantiate(merchantModel, pos + rot * new Vector3(0f, 0f, merchantOffset), rot * Quaternion.Euler(0f, 180f, 0f), stall.transform);
+            return stall.AddComponent<VillageShop>();
+        }
+
         private void Start()
         {
             label = WorldText.Create(transform, new Vector3(0f, 3.4f, 0f), "Лавка\n<size=45>[E] торговать</size>", new Color(1f, 0.85f, 0.4f), 0.55f);

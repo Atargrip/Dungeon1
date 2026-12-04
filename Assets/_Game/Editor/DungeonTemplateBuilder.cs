@@ -1,4 +1,5 @@
-
+using DungeonJam.Diorama;
+using DungeonJam.Diorama.EditorTools;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -24,6 +25,8 @@ public static class DungeonTemplateBuilder
     private const string SceneDir = Root + "/Scenes";
     private const string MenuScenePath = SceneDir + "/MainMenu.unity";
     private const string GameScenePath = SceneDir + "/World.unity";
+    /// <summary>Основная игровая сцена: карта-диорама (старая текстовая карта World.unity больше не грузится из меню).</summary>
+    private const string DioramaGameScenePath = SceneDir + "/Game.unity";
     private const string LegacyScenePath = SceneDir + "/Dungeon.unity";
     private const string VolumePath = Root + "/Rendering/DungeonVolumeProfile.asset";
     private const string WorldVolumePath = Root + "/Rendering/WorldVolumeProfile.asset";
@@ -58,6 +61,7 @@ public static class DungeonTemplateBuilder
         public GameObject table, dice, card;
         public WorldTheme world;
         public GameObject arenaMeadow, arenaCave, arenaMountain, arenaVillage;
+        public GameObject portcullis, runeBarrier;
     }
 
     [MenuItem("Tools/Dungeon/Build Template")]
@@ -102,12 +106,14 @@ public static class DungeonTemplateBuilder
         ConfigureUrp();
         BuildMenuScene(profile);
         BuildWorldScene(data, worldProfile);
+        BuildDioramaGameScene(data, worldProfile);
         // Старая сцена подземелья больше не используется.
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(LegacyScenePath) != null) AssetDatabase.DeleteAsset(LegacyScenePath);
 
         EditorBuildSettings.scenes = new[]
         {
             new EditorBuildSettingsScene(MenuScenePath, true),
+            new EditorBuildSettingsScene(DioramaGameScenePath, true),
             new EditorBuildSettingsScene(GameScenePath, true)
         };
         AssetDatabase.SaveAssets();
@@ -591,6 +597,11 @@ public static class DungeonTemplateBuilder
             ("Villager_Velimir", new VoxelModels.Look { hair = P.clothWhite, shirt = P.clothGreenDark, pants = W.clothBrown, accent = P.leaves, hat = VoxelModels.Hat.Hood, beard = true, bigBeard = true, staff = true }),
             ("Villager_Yarina", new VoxelModels.Look { hair = P.shadow, shirt = P.clothPurple, pants = P.clothDark, accent = P.clothBoss, hat = VoxelModels.Hat.Kerchief, skirt = true }),
             ("Villager_Stranger", new VoxelModels.Look { hair = P.leatherDark, shirt = P.clothDark, pants = P.clothDark, accent = P.clothBoss, hat = VoxelModels.Hat.Hood, mask = true, beard = true, scale = 1.06f }),
+            // Карта-диорама: смотритель маяка, шахтёр, страж перевала, горный проводник.
+            ("Villager_Keeper", new VoxelModels.Look { hair = P.clothWhite, shirt = W.clothBlue, pants = P.clothDark, accent = W.clothYellow, hat = VoxelModels.Hat.Cap, beard = true, bigBeard = true }),
+            ("Villager_Miner", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBrown, pants = P.clothDark, accent = P.iron, hat = VoxelModels.Hat.Cap, beard = true, backpack = true, scale = 0.95f }),
+            ("Villager_PassGuard", new VoxelModels.Look { hair = P.shadow, shirt = P.clothRed, pants = P.clothDark, accent = P.steel, hat = VoxelModels.Hat.Hood, staff = true, scale = 1.1f }),
+            ("Villager_Guide", new VoxelModels.Look { hair = W.wheat, shirt = W.clothTeal, pants = W.clothBrown, accent = P.leather, hat = VoxelModels.Hat.Feather, backpack = true, staff = true }),
             ("Villager", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBlue, pants = W.clothBrown, accent = P.leather }),
         };
         p.villagers = new GameObject[looks.Length];
@@ -690,6 +701,9 @@ public static class DungeonTemplateBuilder
         w.gate = VoxelModels.Gate("W_Gate");
         Dirty(w);
         p.world = w;
+        // Ворота между локациями карты-диорамы.
+        p.portcullis = VoxelModels.Portcullis("W_Portcullis");
+        p.runeBarrier = VoxelModels.RuneBarrier("W_RuneBarrier");
 
         // Настолка: стол под доской, кубик d20, карта героя.
         p.table = VoxelModels.GameTable("W_GameTable");
@@ -892,6 +906,9 @@ public static class DungeonTemplateBuilder
         public TrainerDefinition[] trainers;
         public LevelDefinition[] regions;
         public ItemDefinition[] startPotions;
+        public ItemDefinition[] chestItems;   // зелья в сундуках карты-диорамы: лечение, щит, скорость, бомба
+        public Prefabs prefabs;
+        public LevelDefinition[] arenas;      // деревня, луг, пещера, горы
         public Story story;
     }
 
@@ -1240,16 +1257,82 @@ public static class DungeonTemplateBuilder
             t.playerWonLines = new[] { "...Ты вырос. Возьми любую карту из моих — она твоя по праву." };
             t.afterLines = new[] { "Пойдём домой, сын. Сыграем ещё — дома." };
         });
+        // --- Новые жители карты-диорамы ---
+        var t10 = Trainer("T10_Keeper", v[10], aVillage, t =>
+        {
+            t.displayName = "Смотритель Игнат"; t.title = "Хранитель маяка"; t.color = new Color(0.55f, 0.75f, 1f); t.voicePitch = 0.85f; t.region = 0;
+            t.heroes = new[] { H(archer, 3), H(warrior, 2) };
+            t.mobs = new[] { Mob(skeleton, 1) };
+            t.aiSkill = 0.45f; t.rewardGold = 35; t.rewardXp = 100f;
+            t.challengeLines = new[] { "С маяка видно всю деревню — и как ты обыгрываешь соседей. Теперь моя очередь!" };
+            t.playerLostLines = new[] { "Свет маяка тебе не помог. Иди тренируйся и возвращайся." };
+            t.playerWonLines = new[] { "Хо! Курс верный, юнга. Отец бы тобой гордился." };
+            t.afterLines = new[] { "У подножия маяка кто-то спрятал сундук. Поищи, пока чайки не утащили." };
+        });
+        var t11 = Trainer("T11_Miner", v[11], aForest, t =>
+        {
+            t.displayName = "Шахтёр Прохор"; t.title = "Рудокоп"; t.color = new Color(0.85f, 0.6f, 0.3f); t.voicePitch = 0.8f; t.region = 2;
+            t.heroes = new[] { H(warrior, 8), H(cleric, 7) };
+            t.mobs = new[] { Mob(golem, 1) };
+            t.aiSkill = 0.65f; t.rewardGold = 85; t.rewardXp = 240f;
+            t.challengeLines = new[] { "Через мой мост просто так не ходят. Сыграем — а голем подержит фонарь." };
+            t.playerLostLines = new[] { "Завалило тебя, как штрек. Иди тренируйся." };
+            t.playerWonLines = new[] { "Крепко бьёшь! Хоть в забой бери." };
+            t.afterLines = new[] { "У кристального озера лежит старый сундук. Я его не трогаю — мне и руды хватает." };
+        });
+        var t12 = Trainer("T12_PassGuard", v[12], aForest, t =>
+        {
+            t.displayName = "Страж перевала Радим"; t.title = "Хранитель настила"; t.color = new Color(1f, 0.45f, 0.4f); t.voicePitch = 0.7f; t.region = 2;
+            t.heroes = new[] { H(warrior, 10), H(cleric, 9), H(rogue, 9) };
+            t.mobs = new[] { Mob(golem, 1, true) };
+            t.aiSkill = 0.75f; t.rewardGold = 150; t.rewardXp = 320f;
+            t.isRegionBoss = true;
+            t.challengeLines = new[] { "Настил в горы держится на честном слове — и на мне.", "Пропущу только того, кто обыграет меня за доской." };
+            t.playerLostLines = new[] { "В горы тебе рано. Иди тренируйся с пещерными, потом возвращайся." };
+            t.playerWonLines = new[] { "Вот это партия! Настил открыт — ступай в горы.", "Держи карту. На перевале она тебе пригодится." };
+            t.afterLines = new[] { "На вершине ждёт тот, в маске. Говорят, он знает все карты наперёд." };
+        });
+        var t13 = Trainer("T13_Guide", v[13], aFinal, t =>
+        {
+            t.displayName = "Проводник Елисей"; t.title = "Горный проводник"; t.color = new Color(0.5f, 0.95f, 0.85f); t.voicePitch = 1.05f; t.region = 3;
+            t.heroes = new[] { H(archer, 10), H(bard, 10), H(druid, 9) };
+            t.aiSkill = 0.75f; t.rewardGold = 120; t.rewardXp = 330f;
+            t.challengeLines = new[] { "Дальше тропа к вершине. Без проводника там пропадёшь — а я вожу только тех, кто меня обыграет." };
+            t.playerLostLines = new[] { "Сорвался с тропы. Иди тренируйся, гора подождёт." };
+            t.playerWonLines = new[] { "Держишься на ногах крепко. Тропа твоя." };
+            t.afterLines = new[] { "У вершины, под снегом, есть сундук. Его оставил тот, кто ждёт тебя наверху." };
+        });
+
         // Связи между тренерами и награды-карты проставляются при каждой сборке.
+        // На карте-диораме порядок задают стражи: requiredWins побед над обычными NPC своего региона.
         t0.requires = new TrainerDefinition[0];
-        t1.requires = new[] { t0 };
-        t2.requires = new[] { t1 };
-        t6.requires = new[] { t3, t4, t5 };
-        t9.requires = new[] { t7, t8 };
+        t1.requires = new TrainerDefinition[0];
+        t2.requires = new TrainerDefinition[0];
+        t6.requires = new TrainerDefinition[0];
+        t9.requires = new TrainerDefinition[0];
+        t12.requires = new TrainerDefinition[0];
         t2.bossChoices = new[] { paladin, bard };
         t6.bossChoices = new[] { druid, bard };
+        t12.bossChoices = new[] { necro, druid };
         t9.bossChoices = new[] { necro, paladin, druid, bard };
-        var trainers = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9 };
+        t9.isRegionBoss = true;
+        t12.isRegionBoss = true;
+        t2.requiredWins = 2;   // деревня: Тим, Марта, смотритель маяка
+        t6.requiredWins = 2;   // луг: Ефим, Агата, Святослав
+        t12.requiredWins = 2;  // пещера: Велимир, Ярина, шахтёр
+        t9.requiredWins = 1;   // горы: проводник
+        t9.region = 3;
+        // Реплики, завязанные на места карты-диорамы (луг → рунный мост → пещера → горы).
+        t6.playerWonLines = new[] { "Вот это да! Рунный мост теперь твой — путь в пещеру открыт.", "Возьми карту — такие на дороге не валяются." };
+        t6.afterLines = new[] { "За мостом — Кристальная пещера. А в горах, говорят, ждёт странник в маске." };
+        t7.displayName = "Отшельник Велимир";
+        t7.challengeLines = new[] { "Пещера не любит чужаков. Докажи, что ты свой." };
+        t7.playerLostLines = new[] { "Пещера тебя не приняла. Иди тренируйся и возвращайся." };
+        t7.playerWonLines = new[] { "Пещера признала тебя. Ступай к настилу — Радим ждёт." };
+        t7.afterLines = new[] { "Ведунья Ярина гадает у кристаллов. Её карты... не совсем живые." };
+        t8.playerWonLines = new[] { "Вот и сбылось. Тот, в маске, ждёт тебя на вершине." };
+        t9.challengeLines = new[] { "Ты прошёл деревню, луг, пещеру и перевал. Каждый игрок в округе сыграл с тобой.", "Осталась последняя партия. Самая важная." };
+        var trainers = new[] { t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13 };
         Dirty(trainers);
 
         // --- Тема ---
@@ -1294,6 +1377,9 @@ public static class DungeonTemplateBuilder
             trainers = trainers,
             regions = new[] { rVillage, rMeadow, rForest },
             startPotions = new[] { heal, heal },
+            chestItems = new[] { heal, shield, speed, bomb },
+            prefabs = p,
+            arenas = new[] { aVillage, aMeadow, aForest, aFinal },
             story = CreateStory()
         };
     }
@@ -1664,6 +1750,21 @@ public static class DungeonTemplateBuilder
 
         CreateVolume(profile);
 
+        var gm = CreateGameManager(data, sun);
+        gm.regionAtmosphere = data.regions;
+
+        var worldGo = new GameObject("World");
+        var world = worldGo.AddComponent<OverworldBuilder>();
+        world.theme = data.world;
+        world.map = data.map;
+        gm.world = world;
+
+        CreateHudAndStory(data);
+        EditorSceneManager.SaveScene(scene, GameScenePath);
+    }
+
+    private static GameManager CreateGameManager(Data data, Light sun)
+    {
         var gmGo = new GameObject("GameManager");
         var gm = gmGo.AddComponent<GameManager>();
         // BattleManager уже добавлен через [RequireComponent] у GameManager — второй сбивал состояния меню боя.
@@ -1673,16 +1774,13 @@ public static class DungeonTemplateBuilder
         gm.starterCards = data.starters;
         gm.heroClass = data.heir;
         gm.mainLight = sun;
-        gm.regionAtmosphere = data.regions;
         gm.trainers = data.trainers;
         gm.startPotions = data.startPotions;
+        return gm;
+    }
 
-        var worldGo = new GameObject("World");
-        var world = worldGo.AddComponent<OverworldBuilder>();
-        world.theme = data.world;
-        world.map = data.map;
-        gm.world = world;
-
+    private static void CreateHudAndStory(Data data)
+    {
         new GameObject("HUD").AddComponent<HUD>();
 
         // Сюжет и обучение
@@ -1693,7 +1791,195 @@ public static class DungeonTemplateBuilder
         story.introDialogue = data.story.intro;
         story.introAfterCards = data.story.introAfterCards;
         story.finaleDialogue = data.story.finale;
-        EditorSceneManager.SaveScene(scene, GameScenePath);
+    }
+
+    // =====================================================================
+    // Основная игра на карте-диораме (карту строит DioramaMapBuilder → MapDiorama.prefab)
+    // =====================================================================
+    [MenuItem("Tools/Dungeon/Build Diorama Game Scene")]
+    public static void BuildDioramaGameSceneFromMenu()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        // Данные и префабы уже собраны Build Template — берём их как есть, ничего не пересоздаём.
+        var data = LoadDataForDioramaScene();
+        if (data == null) return;
+        BuildDioramaGameScene(data, AssetDatabase.LoadAssetAtPath<VolumeProfile>(WorldVolumePath));
+        AssetDatabase.SaveAssets();
+    }
+
+    /// <summary>Собрать Data из готовых ассетов, не трогая материалы и префабы (быстрая пересборка сцены).</summary>
+    private static Data LoadDataForDioramaScene()
+    {
+        T A<T>(string path) where T : Object => AssetDatabase.LoadAssetAtPath<T>(path);
+        var world = A<WorldTheme>($"{DataDir}/World/WorldTheme.asset");
+        var theme = A<DungeonTheme>($"{DataDir}/DungeonTheme.asset");
+        if (world == null || theme == null)
+        {
+            Debug.LogError("[DungeonTemplate] Сначала запустите Tools > Dungeon > Build Template.");
+            return null;
+        }
+        var trainers = new System.Collections.Generic.List<TrainerDefinition>();
+        foreach (var f in new[] { "T0_Tim", "T1_Marta", "T2_Boris", "T3_Efim", "T4_Agata", "T5_Svyatoslav", "T6_Gordey", "T7_Velimir",
+                     "T8_Yarina", "T9_Stranger", "T10_Keeper", "T11_Miner", "T12_PassGuard", "T13_Guide" })
+            trainers.Add(A<TrainerDefinition>($"{DataDir}/Trainers/{f}.asset"));
+        ClassDefinition C(string f) => A<ClassDefinition>($"{DataDir}/Classes/{f}.asset");
+        ItemDefinition I(string f) => A<ItemDefinition>($"{DataDir}/Items/{f}.asset");
+        var p = new Prefabs
+        {
+            world = world,
+            merchantModel = world.merchantModel,
+            chest = theme.chest,
+            portcullis = A<GameObject>($"{PrefabDir}/World/W_Portcullis.prefab"),
+            runeBarrier = A<GameObject>($"{PrefabDir}/World/W_RuneBarrier.prefab"),
+            villagers = new[] { world.villagerModel }
+        };
+        var heal = I("HealthPotion");
+        var story = new Story
+        {
+            intro = A<DialogueDefinition>($"{DataDir}/Dialogue/Intro_Box.asset"),
+            introAfterCards = A<DialogueDefinition>($"{DataDir}/Dialogue/Intro_AfterCards.asset"),
+            finale = A<DialogueDefinition>($"{DataDir}/Dialogue/Finale_Father.asset")
+        };
+        return new Data
+        {
+            theme = theme,
+            world = world,
+            classes = new[] { C("Warrior"), C("Archer"), C("Mage"), C("Rogue"), C("Cleric"), C("Paladin"), C("Bard"), C("Druid"), C("Necromancer") },
+            starters = new[] { C("Warrior"), C("Archer") },
+            heir = C("Heir"),
+            trainers = trainers.ToArray(),
+            startPotions = new[] { heal, heal },
+            chestItems = new[] { heal, I("ShieldPotion"), I("SpeedPotion"), I("Bomb") },
+            prefabs = p,
+            story = story
+        };
+    }
+
+    private static void BuildDioramaGameScene(Data data, VolumeProfile fallbackProfile)
+    {
+        var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DioramaMapBuilder.MapPrefabPath);
+        if (mapPrefab == null)
+        {
+            Debug.LogWarning($"[DungeonTemplate] Нет карты {DioramaMapBuilder.MapPrefabPath} — сцена {DioramaGameScenePath} не собрана. Запустите сборщик карты-диорамы.");
+            return;
+        }
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        SetupRenderSettings();
+        var cam = CreateCamera(new Color(0.58f, 0.74f, 0.87f));
+        cam.farClipPlane = 300f;
+        cam.gameObject.AddComponent<IsoCameraRig>();
+
+        // Солнце — им управляет DioramaAtmosphereDirector (цвет, сила, угол по биому).
+        var sunGo = new GameObject("Sun");
+        var sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.93f, 0.8f);
+        sun.intensity = 1.3f;
+        sun.shadows = LightShadows.Soft;
+        sunGo.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+        RenderSettings.sun = sun;
+
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(DioramaMapBuilder.VolumePath);
+        CreateVolume(profile != null ? profile : fallbackProfile);
+
+        var mapInst = (GameObject)PrefabUtility.InstantiatePrefab(mapPrefab);
+        var mapData = mapInst.GetComponent<DioramaMapData>();
+
+        // Туман для объёма, блики, солнечные лучи.
+        var fxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAtmosphereFxBuilder.PrefabPath);
+        if (fxPrefab == null) fxPrefab = MapAtmosphereFxBuilder.Build();
+        var fx = fxPrefab != null ? ((GameObject)PrefabUtility.InstantiatePrefab(fxPrefab)).GetComponent<MapAtmosphereFx>() : null;
+
+        // Плавная смена атмосферы по биомам и срез крыш/сводов над ГГ (цель задаёт DioramaWorld).
+        var dirGo = new GameObject("DioramaDirector");
+        var director = dirGo.AddComponent<DioramaAtmosphereDirector>();
+        director.mapData = mapData;
+        director.sun = sun;
+        var cutaway = dirGo.AddComponent<DioramaCutaway>();
+        cutaway.mapData = mapData;
+
+        var gm = CreateGameManager(data, sun);
+        if (mapData != null && mapData.zones.Count > 0)
+        {
+            gm.regionNames = new string[mapData.zones.Count];
+            for (int i = 0; i < mapData.zones.Count; i++) gm.regionNames[i] = mapData.zones[i].displayName;
+        }
+
+        var worldGo = new GameObject("World");
+        var world = worldGo.AddComponent<DioramaWorld>();
+        world.map = mapData;
+        world.director = director;
+        world.cutaway = cutaway;
+        world.fx = fx;
+        var p = data.prefabs;
+        world.villagerModel = p.villagers != null && p.villagers.Length > 0 ? p.villagers[p.villagers.Length - 1] : null;
+        var worldTheme = AssetDatabase.LoadAssetAtPath<WorldTheme>($"{DataDir}/World/WorldTheme.asset");
+        world.stallPrefab = worldTheme != null ? worldTheme.stall : null;
+        world.merchantModel = p.merchantModel;
+        world.portcullisPrefab = p.portcullis;
+        world.runeBarrierPrefab = p.runeBarrier;
+        world.chestPrefab = p.chest;
+        if (mapData != null && mapData.shopSpot != null)
+        {
+            world.shopPosition = mapData.shopSpot.position;
+            world.shopYaw = mapData.shopSpot.eulerAngles.y;
+        }
+        PlaceDioramaContent(world, data);
+        gm.world = world;
+
+        CreateHudAndStory(data);
+        EditorSceneManager.SaveScene(scene, DioramaGameScenePath);
+        Debug.Log("[DungeonTemplate] Сцена игры на карте-диораме: " + DioramaGameScenePath);
+    }
+
+    /// <summary>
+    /// Кто где стоит на карте-диораме. Координаты мировые (клетка 2 м); высота уточняется лучом при старте.
+    /// Деревня → (ворота в арке) → луг → (рунный мост через каньон) → пещера → (деревянный настил) → горы.
+    /// </summary>
+    private static void PlaceDioramaContent(DioramaWorld world, Data data)
+    {
+        // По пути, а не из data.trainers: после NewScene ссылки на ассеты могут быть выгружены (== null).
+        TrainerDefinition T(string file)
+        {
+            var t = AssetDatabase.LoadAssetAtPath<TrainerDefinition>($"{DataDir}/Trainers/{file}.asset");
+            if (t == null) Debug.LogWarning("[DungeonTemplate] Нет тренера " + file);
+            return t;
+        }
+        void P(string file, float x, float y, float z, float yaw) =>
+            world.trainers.Add(new DioramaWorld.Placement { trainer = T(file), position = new Vector3(x, y, z), yaw = yaw });
+
+        world.trainers.Clear();
+        // Деревня Тихий Ручей: трое жителей и староста у ворот.
+        P("T0_Tim", 30f, 2f, 26.6f, 0f);            // площадь
+        P("T1_Marta", 56f, 2f, 36f, 270f);          // ферма за рекой
+        P("T10_Keeper", 14f, 3f, 22.2f, 90f);       // маяк
+        P("T2_Boris", 61.4f, 3f, 50f, 270f);        // у каменной арки на луг
+        // Изумрудные руины (луг): трое и мельник на рунном мосту.
+        P("T3_Efim", 68.6f, 3f, 36f, 0f);           // руины
+        P("T4_Agata", 67f, 3f, 29f, 270f);          // южная поляна
+        P("T5_Svyatoslav", 71f, 3f, 57f, 180f);     // северный луг
+        P("T6_Gordey", 75f, 4f, 44f, 270f);         // западный конец рунного моста
+        // Кристальная пещера: трое и страж настила в горы.
+        P("T8_Yarina", 98f, 3f, 44f, 270f);         // кристаллы
+        P("T11_Miner", 106.6f, 3f, 40.5f, 270f);    // у шахтного моста
+        P("T7_Velimir", 108f, 3f, 48f, 180f);       // у выхода
+        P("T12_PassGuard", 108.6f, 5f, 58.6f, 180f); // у деревянного настила
+        // Заснеженный хребет: проводник и финал на вершине.
+        P("T13_Guide", 108f, 5f, 72.6f, 180f);      // перевал
+        P("T9_Stranger", 98f, 9f, 91.4f, 180f);     // вершина
+
+        world.gates.Clear();
+        world.gates.Add(new DioramaWorld.GateSpec { region = 0, center = new Vector3(65f, 3f, 50f), yaw = 90f, segments = 2, rune = false, openMessage = "Решётка поднята — путь на луг открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 1, center = new Vector3(84.6f, 4f, 44f), yaw = 90f, segments = 2, rune = true, openMessage = "Руны погасли — рунный мост открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 2, center = new Vector3(110f, 5f, 61f), yaw = 0f, segments = 2, rune = true, openMessage = "Настил в горы открыт!" });
+
+        var items = data.chestItems ?? new ItemDefinition[0];
+        ItemDefinition Item(int i) => i < items.Length ? items[i] : null;
+        world.chests.Clear();
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "village_lighthouse", position = new Vector3(17.4f, 3f, 23.6f), yaw = 200f, gold = 30, item = Item(0) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "meadow_ruins", position = new Vector3(68f, 3f, 23.8f), yaw = 0f, gold = 50, item = Item(1) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "cave_lake", position = new Vector3(99f, 3f, 35f), yaw = 90f, gold = 80, item = Item(3) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "mountain_summit", position = new Vector3(106f, 9f, 92.2f), yaw = 215f, gold = 120, item = Item(0) });
     }
 
     /// <summary>Дневной профиль пост-обработки для мира: без сильной виньетки и обесцвечивания подземелья.</summary>

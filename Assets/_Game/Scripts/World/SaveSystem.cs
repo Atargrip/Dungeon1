@@ -21,6 +21,9 @@ namespace DungeonJam
         public List<HeroCard> deck = new List<HeroCard>();
         public List<BagSlot> bag = new List<BagSlot>();
         public List<string> defeated = new List<string>();
+        public List<string> openedChests = new List<string>();
+        [Tooltip("Сцена, на которой сделано сохранение (позиция ГГ действительна только там)")]
+        public string scene;
         public bool hasPosition;
         public Vector3 position;
     }

@@ -21,6 +21,8 @@ namespace DungeonJam
         private Quaternion homeRot;
         private bool waitHeroLeave;   // после поражения ГГ не пристаёт снова, пока тот не отойдёт
         private float lookTimer;
+        private float labelTimer;
+        private float rematchOfferUntil = -1f; // предложил реванш — повторное E в этом окне начинает бой
 
         public void Setup(TrainerDefinition def, GameObject fallbackModel)
         {
@@ -54,16 +56,35 @@ namespace DungeonJam
             bool beaten = gm.IsDefeated(Def);
             string title = string.IsNullOrEmpty(Def.title) ? "" : $"<size=45>{Def.title}</size>\n";
             string lvl = beaten ? "<color=#8CE08C>✓</color>" : $"<size=45>ур. {Def.DifficultyLevel}</size>";
-            nameLabel.text = $"{title}{Def.displayName} {lvl}";
+            string wins = "";
+            if (!beaten && Def.requiredWins > 0)
+            {
+                int have = Mathf.Min(gm.WinsInRegion(Def.region), Def.requiredWins);
+                string col = have >= Def.requiredWins ? "#8CE08C" : "#FFD27A";
+                wins = $"\n<size=40><color={col}>Победы: {have}/{Def.requiredWins}</color></size>";
+            }
+            string text = $"{title}{Def.displayName} {lvl}{wins}";
+            if (nameLabel.text != text) nameLabel.text = text;
         }
+
+        /// <summary>Сколько ещё обычных NPC региона нужно обыграть, чтобы страж принял вызов.</summary>
+        private int WinsLeft(GameManager gm) => Mathf.Max(0, Def.requiredWins - gm.WinsInRegion(Def.region));
 
         private bool RequirementsMet(GameManager gm, out TrainerDefinition missing)
         {
             missing = null;
+            if (WinsLeft(gm) > 0) return false;
             if (Def.requires == null) return true;
             foreach (var r in Def.requires)
                 if (r != null && !gm.IsDefeated(r)) { missing = r; return false; }
             return true;
+        }
+
+        public static string Rivals(int n)
+        {
+            int m10 = n % 10, m100 = n % 100;
+            if (m10 == 1 && m100 != 11) return $"{n} соперника";
+            return $"{n} соперников";
         }
 
         private void Update()
@@ -73,6 +94,13 @@ namespace DungeonJam
             if (gm.State != GameState.Overworld || Busy) return;
             if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return;
             if (StoryDirector.Instance != null && StoryDirector.Instance.IntroRunning) return;
+
+            labelTimer -= Time.deltaTime;
+            if (labelTimer <= 0f)
+            {
+                labelTimer = 0.5f;
+                RefreshLabel();
+            }
 
             Vector3 hero = gm.Hero.transform.position;
             Vector3 to = CombatUtil.Flat(hero - transform.position);
@@ -89,12 +117,32 @@ namespace DungeonJam
 
             if (beaten)
             {
-                if (talk) StartCoroutine(Talk(Def.afterLines != null && Def.afterLines.Length > 0 ? Def.afterLines : Def.playerWonLines));
+                if (!talk) return;
+                if (Def.rematch && Time.time < rematchOfferUntil)
+                {
+                    rematchOfferUntil = -1f;
+                    StartCoroutine(Challenge(false, true));
+                    return;
+                }
+                var after = Def.afterLines != null && Def.afterLines.Length > 0 ? Def.afterLines : Def.playerWonLines;
+                if (Def.rematch)
+                {
+                    var lines = new string[(after != null ? after.Length : 0) + 1];
+                    if (after != null) after.CopyTo(lines, 0);
+                    lines[lines.Length - 1] = "Хочешь реванш? Нажми ещё раз — сыграем. Награда, правда, будет поменьше.";
+                    StartCoroutine(Talk(lines, true));
+                }
+                else StartCoroutine(Talk(after));
                 return;
             }
             if (!RequirementsMet(gm, out var missing))
             {
-                if (talk) StartCoroutine(Talk(new[] { $"Сначала сыграй с {missing.displayName}. Тогда и поговорим." }));
+                if (!talk) return;
+                int left = WinsLeft(gm);
+                if (left > 0)
+                    StartCoroutine(Talk(new[] { $"Сначала обыграй ещё {Rivals(left)} в этих краях. Тогда и я сяду за доску." }));
+                else
+                    StartCoroutine(Talk(new[] { $"Сначала сыграй с {missing.displayName}. Тогда и поговорим." }));
                 return;
             }
             if (talk)
@@ -122,16 +170,18 @@ namespace DungeonJam
             return true;
         }
 
-        private IEnumerator Talk(string[] lines)
+        private IEnumerator Talk(string[] lines, bool offerRematch = false)
         {
             owner = this;
             if (DialogueUI.Instance != null) yield return DialogueUI.Instance.Say(Def.displayName, Def.color, lines, Def.voicePitch, Format);
+            yield return null; // нажатие, закрывшее реплику, не должно сразу начать новый разговор
             owner = null;
+            if (offerRematch) rematchOfferUntil = Time.time + 8f;
         }
 
         private string Format(string s) => s?.Replace("{hero}", "Наследник").Replace("{name}", Def.displayName);
 
-        private IEnumerator Challenge(bool spotted)
+        private IEnumerator Challenge(bool spotted, bool rematch = false)
         {
             owner = this;
             var gm = GameManager.Instance;
@@ -167,8 +217,9 @@ namespace DungeonJam
             gm.EndCutscene();
 
             var ui = DialogueUI.Instance;
-            if (ui != null && Def.challengeLines != null && Def.challengeLines.Length > 0)
-                yield return ui.Say(Def.displayName, Def.color, Def.challengeLines, Def.voicePitch, Format);
+            var opening = rematch ? new[] { "Реванш так реванш! В этот раз я тебя не пожалею." } : Def.challengeLines;
+            if (ui != null && opening != null && opening.Length > 0)
+                yield return ui.Say(Def.displayName, Def.color, opening, Def.voicePitch, Format);
 
             bool done = false, won = false;
             hero.InputLocked = false;
@@ -177,6 +228,7 @@ namespace DungeonJam
 
             hero.InputLocked = true;
             var lines = won ? Def.playerWonLines : Def.playerLostLines;
+            if (rematch && won) lines = new[] { "Снова твоя взяла. Хорошая партия — приходи ещё, потренируемся!" };
             if (ui != null && lines != null && lines.Length > 0) yield return ui.Say(Def.displayName, Def.color, lines, Def.voicePitch, Format);
             if (won) gm.MarkDefeated(Def);
             else waitHeroLeave = true;

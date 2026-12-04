@@ -10,7 +10,7 @@ namespace DungeonJam
     //   w  колодец       *  фонарь       S  торговец              @  старт ГГ
     //   0–9  NPC-тренер (индекс в GameManager.trainers)
     //   K  ворота на луг (нужен босс деревни)    L  ворота в лес (нужен босс луга)
-    public class OverworldBuilder : MonoBehaviour
+    public class OverworldBuilder : WorldProvider
     {
         public WorldTheme theme;
         public TextAsset map;
@@ -18,7 +18,8 @@ namespace DungeonJam
         [Tooltip("Колец деревьев за краем карты (чтобы не было видно пустоты)")]
         public int outerRings = 2;
 
-        public Vector3 HeroStart { get; private set; }
+        public override Vector3 HeroStart => heroStart;
+        private Vector3 heroStart;
         public bool Built { get; private set; }
 
         private class Gate
@@ -59,14 +60,14 @@ namespace DungeonJam
             return kRow < 0 && lRow < 0 ? 0 : 2;
         }
 
-        public int RegionAt(Vector3 pos)
+        public override int RegionAt(Vector3 pos)
         {
             if (rows == null) return 0;
             int row = height - 1 - Mathf.RoundToInt(pos.z / tile);
             return RegionOfRow(Mathf.Clamp(row, 0, height - 1));
         }
 
-        public void Build()
+        public override void Build()
         {
             if (Built) return;
             if (theme == null || map == null)
@@ -155,7 +156,7 @@ namespace DungeonJam
                             BuildShop(p, townP);
                             break;
                         case '@':
-                            HeroStart = p;
+                            heroStart = p;
                             break;
                         case 'K':
                         case 'L':
@@ -197,19 +198,7 @@ namespace DungeonJam
             return theme.regions[Mathf.Clamp(region, 0, theme.regions.Length - 1)];
         }
 
-        private void BuildShop(Vector3 p, Transform parent)
-        {
-            var stall = Spawn(theme.stall, p, 0f, parent);
-            if (stall == null)
-            {
-                stall = new GameObject("Shop");
-                stall.transform.SetParent(parent, false);
-                stall.transform.position = p;
-            }
-            if (theme.merchantModel != null)
-                Instantiate(theme.merchantModel, p + new Vector3(0f, 0f, tile * 0.55f), Quaternion.Euler(0f, 180f, 0f), stall.transform);
-            stall.AddComponent<VillageShop>();
-        }
+        private void BuildShop(Vector3 p, Transform parent) => VillageShop.Spawn(theme.stall, theme.merchantModel, p, 0f, tile * 0.55f, parent);
 
         private void SpawnTrainer(int index, Vector3 p, Transform parent, GameManager gm)
         {
@@ -242,7 +231,7 @@ namespace DungeonJam
         }
 
         /// <summary>Открыть ворота регионов, чьи боссы побеждены.</summary>
-        public void RefreshGates(GameManager gm)
+        public override void RefreshGates(GameManager gm)
         {
             if (gm == null) return;
             foreach (var g in gates)

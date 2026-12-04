@@ -19,6 +19,7 @@ MonoBehaviour:
   voicePitch: 0.8
   region: 1
   requires: []
+  requiredWins: 0
   heroes:
   - hero: {fileID: 11400000, guid: 8995e75e4f4cc384489b2d5f15682958, type: 2}
     level: 6
@@ -42,6 +43,8 @@ MonoBehaviour:
   rewardXp: 170
   isRegionBoss: 0
   bossChoices: []
+  rematch: 1
+  rematchRewardMul: 0.5
   challengeOnSight: 1
   sightRange: 6
   challengeLines:

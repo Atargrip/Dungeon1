@@ -348,6 +348,44 @@ namespace DungeonJam.EditorTools
             return WorldPrefab(go, id);
         }
 
+        /// <summary>Опущенная железная решётка арки (2 м вдоль X, 3.2 м в высоту) — ворота из деревни.</summary>
+        public static GameObject Portcullis(string id)
+        {
+            var go = new GameObject(id);
+            var v = new VB();
+            for (int i = 0; i < 6; i++)
+            {
+                float x = -0.85f + i * 0.34f;
+                v.Box(new Vector3(x, 1.65f, 0f), new Vector3(0.1f, 3.1f, 0.1f), P.iron)
+                 .Box(new Vector3(x, 0.06f, 0f), new Vector3(0.16f, 0.12f, 0.16f), P.steel);
+            }
+            for (int j = 0; j < 4; j++)
+                v.Box(new Vector3(0f, 0.55f + j * 0.8f, 0f), new Vector3(2f, 0.1f, 0.14f), P.iron);
+            v.Box(new Vector3(0f, 1.75f, -0.1f), new Vector3(0.3f, 0.36f, 0.06f), P.gold);
+            v.Spawn("World_" + id, "Mesh", go.transform);
+            Collide(go, new Vector3(0f, 1.6f, 0f), new Vector3(2f, 3.2f, 0.4f));
+            return WorldPrefab(go, id);
+        }
+
+        /// <summary>Рунный барьер (2 м вдоль X): каменные столбики, светящиеся струны и руны — закрывает мост/настил.</summary>
+        public static GameObject RuneBarrier(string id)
+        {
+            var go = new GameObject(id);
+            var v = new VB();
+            foreach (float x in new[] { -0.9f, 0.9f })
+                v.Box(new Vector3(x, 0.9f, 0f), new Vector3(0.3f, 1.8f, 0.3f), P.ruinStone)
+                 .Box(new Vector3(x, 1.86f, 0f), new Vector3(0.36f, 0.12f, 0.36f), P.runeTrimTeal)
+                 .Box(new Vector3(x, 1.2f, -0.16f), new Vector3(0.14f, 0.3f, 0.04f), P.glowCyan);
+            for (int j = 0; j < 4; j++)
+                v.Box(new Vector3(0f, 0.35f + j * 0.42f, 0f), new Vector3(1.5f, 0.05f, 0.05f), P.glowCyan);
+            for (int k = 0; k < 3; k++)
+                v.Box(new Vector3(-0.45f + k * 0.45f, 0.98f, 0f), new Vector3(0.16f, 0.16f, 0.05f), P.glowCyan, new Vector3(0f, 0f, 45f));
+            v.Spawn("World_" + id, "Mesh", go.transform);
+            AddLight(go.transform, "Light", new Vector3(0f, 1.1f, -0.4f), new Color(0.45f, 0.85f, 1f), 1.6f, 4.5f);
+            Collide(go, new Vector3(0f, 1.2f, 0f), new Vector3(2f, 2.4f, 0.4f));
+            return WorldPrefab(go, id);
+        }
+
         // ---------------------------------------------------------------- настолка
         /// <summary>Невысокий бортик доски (вместо высоких стен подземелья): видно поле, герои не выходят за край.</summary>
         public static GameObject BoardRim(string set, string id, int seed, Material main, Material trim)

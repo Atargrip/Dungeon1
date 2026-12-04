@@ -9,6 +9,8 @@ namespace DungeonJam
 
     // Центр игры: мир (деревня, луг, лес), ГГ, колода карт, сумка зелий, золото, побеждённые NPC, сохранение.
     // Бой целиком ведёт BattleManager на этом же объекте; State == Playing означает «идёт бой на доске».
+    // Start раньше остальных: сохранение загружено и мир построен до того, как HUD и сюжет читают состояние.
+    [DefaultExecutionOrder(-50)]
     [RequireComponent(typeof(BattleManager))]
     public class GameManager : MonoBehaviour
     {
@@ -32,8 +34,9 @@ namespace DungeonJam
         public Light mainLight;
 
         [Header("Мир")]
-        public OverworldBuilder world;
-        [Tooltip("Атмосфера регионов: 0 — деревня, 1 — луг, 2 — лес")]
+        [Tooltip("Мир: OverworldBuilder (текстовая карта) или DioramaWorld (карта-диорама)")]
+        public WorldProvider world;
+        [Tooltip("Атмосфера регионов: 0 — деревня, 1 — луг, 2 — лес (не нужна, если мир сам меняет атмосферу)")]
         public LevelDefinition[] regionAtmosphere;
         public string[] regionNames = { "Деревня Тихий Ручей", "Медовый луг", "Шепчущий лес" };
         [Tooltip("NPC-игроки. Индекс = цифра на карте мира")]
@@ -52,6 +55,8 @@ namespace DungeonJam
         public readonly List<HeroCard> Deck = new List<HeroCard>();
         public readonly Inventory.Slot[] Bag = Inventory.NewSlots();
         public readonly HashSet<string> Defeated = new HashSet<string>();
+        /// <summary>Открытые сундуки на карте мира (id сундука).</summary>
+        public readonly HashSet<string> OpenedChests = new HashSet<string>();
         /// <summary>Управляемые сейчас герои: в мире — ГГ, в бою — карты игрока на доске.</summary>
         public readonly List<PlayerController> Players = new List<PlayerController>();
         public PlayerController Hero { get; private set; }
@@ -111,9 +116,14 @@ namespace DungeonJam
             IsNewGame = data == null;
             if (data != null) ApplySave(data);
             else NewGame();
+            GoldChanged?.Invoke(Gold, 0); // HUD мог успеть показать 0 до загрузки
 
-            Vector3 start = data != null && data.hasPosition ? data.position : world.HeroStart;
+            // Позиция из сохранения — только если оно сделано на этой же карте.
+            string scene = SceneManager.GetActiveScene().name;
+            bool samePlace = data != null && data.hasPosition && (string.IsNullOrEmpty(data.scene) ? scene == "World" : data.scene == scene);
+            Vector3 start = samePlace ? data.position : world.HeroStart;
             SpawnHero(start);
+            world.OnHeroSpawned(Hero);
             world.RefreshGates(this);
             RefreshRegionAtmosphere(true);
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.Snap();
@@ -128,6 +138,7 @@ namespace DungeonJam
             foreach (var s in Bag) { s.item = null; s.count = 0; }
             if (startPotions != null) foreach (var p in startPotions) AddToBag(p);
             Defeated.Clear();
+            OpenedChests.Clear();
             IntroDone = false;
         }
 
@@ -158,6 +169,7 @@ namespace DungeonJam
                 Players.Remove(Hero);
                 Hero.gameObject.SetActive(false);
             }
+            if (world != null) world.SetOverworldActive(active);
         }
 
         public void SetFocus(Vector3 p) => focusOverride = p;
@@ -198,7 +210,7 @@ namespace DungeonJam
             if (r == Region && !force) return;
             bool changed = r != Region;
             Region = r;
-            if (regionAtmosphere != null && r >= 0 && r < regionAtmosphere.Length && regionAtmosphere[r] != null)
+            if (!world.HandlesAtmosphere && regionAtmosphere != null && r >= 0 && r < regionAtmosphere.Length && regionAtmosphere[r] != null)
                 ApplyAtmosphere(regionAtmosphere[r]);
             if (changed)
             {
@@ -255,6 +267,27 @@ namespace DungeonJam
             if (trainers == null) return false;
             foreach (var t in trainers) if (t != null && t.isRegionBoss && t.region == region) return IsDefeated(t);
             return false;
+        }
+
+        /// <summary>Сколько обычных NPC (не стражей) региона уже обыграно.</summary>
+        public int WinsInRegion(int region)
+        {
+            int n = 0;
+            if (trainers != null)
+                foreach (var t in trainers)
+                    if (t != null && !t.isRegionBoss && t.region == region && IsDefeated(t)) n++;
+            return n;
+        }
+
+        /// <summary>Последний регион маршрута — победа над его стражем запускает финал.</summary>
+        public int FinalRegion
+        {
+            get
+            {
+                int m = 0;
+                if (trainers != null) foreach (var t in trainers) if (t != null && t.isRegionBoss) m = Mathf.Max(m, t.region);
+                return m;
+            }
         }
 
         public void MarkDefeated(TrainerDefinition t)
@@ -379,10 +412,11 @@ namespace DungeonJam
         // ---------------- Сохранение ----------------
         public void Save()
         {
-            var d = new SaveData { gold = Gold, introDone = IntroDone };
+            var d = new SaveData { gold = Gold, introDone = IntroDone, scene = SceneManager.GetActiveScene().name };
             foreach (var c in Deck) d.deck.Add(c);
             foreach (var s in Bag) d.bag.Add(new SaveData.BagSlot { item = s.item != null ? s.item.name : "", count = s.count });
             d.defeated.AddRange(Defeated);
+            d.openedChests.AddRange(OpenedChests);
             if (Hero != null && Hero.gameObject.activeSelf)
             {
                 d.hasPosition = true;
@@ -413,6 +447,8 @@ namespace DungeonJam
             }
             Defeated.Clear();
             foreach (var n in d.defeated) Defeated.Add(n);
+            OpenedChests.Clear();
+            if (d.openedChests != null) foreach (var c in d.openedChests) OpenedChests.Add(c);
         }
 
         private ItemDefinition FindItem(string id)

@@ -18,8 +18,8 @@ MonoBehaviour:
   modelPrefab: {fileID: 6136215715481923469, guid: d29b464ead5dc3f468e6e5db2b36396c, type: 3}
   voicePitch: 1.2
   region: 0
-  requires:
-  - {fileID: 11400000, guid: a4d71ac6c40a82c47b98583391b78b3f, type: 2}
+  requires: []
+  requiredWins: 0
   heroes:
   - hero: {fileID: 11400000, guid: 8995e75e4f4cc384489b2d5f15682958, type: 2}
     level: 2
@@ -38,6 +38,8 @@ MonoBehaviour:
   rewardXp: 80
   isRegionBoss: 0
   bossChoices: []
+  rematch: 1
+  rematchRewardMul: 0.5
   challengeOnSight: 1
   sightRange: 6
   challengeLines:

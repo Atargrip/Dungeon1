@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3085528644479791094
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 769590344055754101}
+  - component: {fileID: 975304054797109894}
+  m_Layer: 0
+  m_Name: MapAtmosphereFx
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &769590344055754101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3085528644479791094}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &975304054797109894
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3085528644479791094}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de1b8031376cfe94a8964360efd7e533, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mist: {fileID: 2100000, guid: 1c99e1f2b9e55ac48af90a65403dca59, type: 2}
+  glint: {fileID: 2100000, guid: 05ef89e7f91cbb542a19d79dac623c78, type: 2}
+  ray: {fileID: 2100000, guid: 50d7d5ae39a7de24392e784885f65fc8, type: 2}
+  pixelAdd: {fileID: 2100000, guid: 8ed9268c57ed7c14b8ebdb95dc6b21a7, type: 2}
+  target: {fileID: 0}
+  groundHeight: 0
+  area: {x: 64, y: 48}
+  mistOn: 1
+  mistDensity: 1.5
+  mistOpacity: 0.3
+  mistSize: {x: 7, y: 14}
+  mistHeight: {x: 0.5, y: 5}
+  wind: {x: 0.35, y: 0, z: 0.12}
+  glintsOn: 1
+  glintDensity: 2.2
+  raysOn: 1
+  rayCount: 9
+  rayStrength: 0.6
+  rayLength: {x: 26, y: 40}
+  rayWidth: {x: 1.8, y: 4.5}
+  rayLife: {x: 7, y: 13}
+  motes: 1
+  minSun: 0.45

@@ -57,7 +57,7 @@ namespace DungeonJam
                     foreach (var p in gm.Players)
                         if (p != null && p.Input != null && p.Input.IsHuman) { TutorialHints.Instance.StartBattleTutorial(p); break; }
             }
-            if (gm.State == GameState.Overworld && !finaleRunning && !gm.Defeated.Contains(FinaleFlag) && gm.IsRegionCleared(2))
+            if (gm.State == GameState.Overworld && !finaleRunning && !gm.Defeated.Contains(FinaleFlag) && gm.IsRegionCleared(gm.FinalRegion))
                 StartCoroutine(Finale());
         }
 

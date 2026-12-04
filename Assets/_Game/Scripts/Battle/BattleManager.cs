@@ -26,6 +26,8 @@ namespace DungeonJam
         public int arenaSize = 12;
 
         public TrainerDefinition Trainer { get; private set; }
+        /// <summary>Повторный бой с уже побеждённым NPC: награда меньше, без карты босса.</summary>
+        public bool IsRematch { get; private set; }
         public Arena Arena { get; private set; }
         public readonly List<PlayerController> EnemyHeroes = new List<PlayerController>();
         public readonly List<HeroCard> PlayerCards = new List<HeroCard>();
@@ -87,6 +89,7 @@ namespace DungeonJam
         {
             if (trainer == null || InBattle || gm == null) return;
             Trainer = trainer;
+            IsRematch = gm.IsDefeated(trainer);
             onFinished = finished;
             Won = false;
             battleOver = false;
@@ -378,10 +381,12 @@ namespace DungeonJam
                 Destroy(pk.gameObject);
             }
 
-            float xp = won ? Trainer.rewardXp + XpEarned : (Trainer.rewardXp + XpEarned) * lossXpFraction;
+            float rewardMul = IsRematch ? Trainer.rematchRewardMul : 1f;
+            float baseXp = Trainer.rewardXp * rewardMul;
+            float xp = won ? baseXp + XpEarned : (baseXp + XpEarned) * lossXpFraction;
             if (won)
             {
-                GoldEarned = Trainer.rewardGold;
+                GoldEarned = Mathf.RoundToInt(Trainer.rewardGold * rewardMul);
                 gm.AddGold(GoldEarned);
             }
             else
@@ -398,7 +403,7 @@ namespace DungeonJam
             string res = won
                 ? $"+{GoldEarned} золота   +{Mathf.RoundToInt(xp)} опыта картам"
                 : $"−{GoldLost} золота   +{Mathf.RoundToInt(xp)} опыта (тренировка)";
-            ShowBanner((won ? "ПОБЕДА!\n" : "Поражение...\n") + res, 3f);
+            ShowBanner((won ? (IsRematch ? "ПОБЕДА В РЕВАНШЕ!\n" : "ПОБЕДА!\n") :"Поражение...\n") + res, 3f);
             Changed?.Invoke();
             yield return new WaitForSecondsRealtime(2.6f);
 
@@ -408,7 +413,7 @@ namespace DungeonJam
             yield return LevelUpRoutine();
 
             // Региональный босс: выбор одной редкой карты.
-            if (won && Trainer.isRegionBoss && Trainer.bossChoices != null)
+            if (won && !IsRematch && Trainer.isRegionBoss && Trainer.bossChoices != null)
             {
                 RewardChoices.Clear();
                 foreach (var c in Trainer.bossChoices) if (c != null && !gm.HasCard(c)) RewardChoices.Add(c);

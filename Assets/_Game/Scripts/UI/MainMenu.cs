@@ -10,7 +10,7 @@ namespace DungeonJam
     // Главное меню (строится кодом): Продолжить (если есть сохранение) / Новая игра / Выход.
     public class MainMenu : MonoBehaviour
     {
-        public string gameScene = "World";
+        public string gameScene = "Game";
         public string title = "НАСЛЕДИЕ ОТЦА";
         public string subtitle = "Настольная игра с картами героев · деревня, луг и лес · второй игрок в бою — на втором контроллере";
 
