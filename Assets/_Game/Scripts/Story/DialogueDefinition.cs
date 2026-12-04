@@ -23,6 +23,8 @@ namespace DungeonJam
             [Tooltip("Высота «голоса» (бормотание при печати)")]
             [Range(0.4f, 2f)] public float voicePitch = 1f;
             [TextArea(2, 4)] public string text;
+            [Tooltip("Необязательно: модель для живого портрета (иначе ищется по имени говорящего)")]
+            public GameObject portrait;
         }
 
         public DialogueMode mode = DialogueMode.Modal;

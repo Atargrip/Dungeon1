@@ -228,9 +228,9 @@ namespace DungeonJam
             HUD.Place(bigHero.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28f, 28f));
 
             // Справа: задания и легенда.
-            var side = HUD.Img("Side", bigRoot, new Color(0.06f, 0.045f, 0.035f, 0.94f)).rectTransform;
+            var side = UIStyle.Panel("Side", bigRoot, FrameKind.Bronze).rectTransform;
             HUD.Place(side, new Vector2(0.5f, 0.5f), new Vector2(560f, 0f), new Vector2(620f, 900f));
-            var stripe = HUD.Img("Stripe", side, Gold * 0.8f).rectTransform;
+            var stripe = HUD.Img("Stripe", side, Color.clear).rectTransform;
             stripe.anchorMin = new Vector2(0f, 1f);
             stripe.anchorMax = new Vector2(1f, 1f);
             stripe.pivot = new Vector2(0.5f, 1f);

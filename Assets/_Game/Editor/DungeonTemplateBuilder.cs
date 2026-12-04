@@ -1789,6 +1789,7 @@ public static class DungeonTemplateBuilder
     public static void BuildDioramaGameSceneFromMenu()
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        HeroArtImporter.Apply();
         // Данные и префабы уже собраны Build Template — берём их как есть, ничего не пересоздаём.
         var data = LoadDataForDioramaScene();
         if (data == null) return;

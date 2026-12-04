@@ -40,9 +40,9 @@ namespace DungeonJam
             HUD.Stretch(shade.rectTransform, 0f, 0f, 0f, 0f);
             root = shade.rectTransform;
 
-            var panel = HUD.Img("Journal", root, PanelColor).rectTransform;
+            var panel = UIStyle.Panel("Journal", root, FrameKind.Bronze).rectTransform;
             HUD.Place(panel, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280f, 720f));
-            var top = HUD.Img("Stripe", panel, Gold * 0.8f).rectTransform;
+            var top = HUD.Img("Stripe", panel, Color.clear).rectTransform;
             top.anchorMin = new Vector2(0f, 1f);
             top.anchorMax = new Vector2(1f, 1f);
             top.pivot = new Vector2(0.5f, 1f);
@@ -50,14 +50,15 @@ namespace DungeonJam
             top.anchoredPosition = Vector2.zero;
 
             header = HUD.Txt("Header", panel, "ЖУРНАЛ ЗАДАНИЙ", 34, TextAnchor.UpperLeft, Gold);
-            HUD.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(36f, -22f), new Vector2(800f, 50f), new Vector2(0f, 1f));
+            GameFont.MakeTitle(header, 30);
+            HUD.Place(header.rectTransform, new Vector2(0f, 1f), new Vector2(36f, -26f), new Vector2(800f, 50f), new Vector2(0f, 1f));
 
-            var list = HUD.Img("List", panel, new Color(0f, 0f, 0f, 0.25f)).rectTransform;
+            var list = UIStyle.Panel("List", panel, FrameKind.Plain, 2f).rectTransform;
             HUD.Place(list, new Vector2(0f, 1f), new Vector2(28f, -86f), new Vector2(440f, 560f), new Vector2(0f, 1f));
             for (int i = 0; i < MaxRows; i++)
             {
                 rowBg[i] = HUD.Img("Row" + i, list, Color.clear);
-                HUD.Place(rowBg[i].rectTransform, new Vector2(0f, 1f), new Vector2(6f, -6f - i * 46f), new Vector2(428f, 42f), new Vector2(0f, 1f));
+                HUD.Place(rowBg[i].rectTransform, new Vector2(0f, 1f), new Vector2(10f, -10f - i * 46f), new Vector2(420f, 42f), new Vector2(0f, 1f));
                 rowText[i] = HUD.Txt("Text", rowBg[i].rectTransform, "", 21, TextAnchor.MiddleLeft, Parchment);
                 HUD.Stretch(rowText[i].rectTransform, 14f, 0f, 8f, 0f);
                 rowText[i].horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -129,10 +130,11 @@ namespace DungeonJam
                 bool sel = k == cursor;
                 bool done = itemDone[k];
                 bool ready = !done && qm.StatusOf(items[k]) == QuestStatus.ReadyToTurnIn;
-                rowBg[i].color = sel ? new Color(0.95f, 0.75f, 0.3f, 0.9f) : new Color(0.12f, 0.12f, 0.16f, 0.6f);
+                var rk = sel ? FrameKind.Gold : FrameKind.Plain;
+                if (rowBg[i].sprite != UIStyle.FrameSprite(rk)) UIStyle.SetFrame(rowBg[i], rk, 1f);
                 string mark = done ? "<color=#8CE08C>✓</color> " : ready ? "<color=#ffd65a>?</color> " : "<color=#ffd65a>!</color> ";
                 rowText[i].text = mark + items[k].title;
-                rowText[i].color = sel ? new Color(0.1f, 0.07f, 0.03f) : done ? Dim : Parchment;
+                rowText[i].color = sel ? new Color(1f, 0.9f, 0.6f) : done ? Dim : Parchment;
             }
 
             if (items.Count == 0)

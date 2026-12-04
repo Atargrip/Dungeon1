@@ -19,10 +19,12 @@ namespace DungeonJam
         private class CardView
         {
             public RectTransform rect;
-            public Image frame, inner, art, shade;
+            public Image frame, inner, art, shade, artBg, glow;
+            public RawImage artRaw;
             public Text title, level, initial, stats, foot, hpText, badge;
             public RectTransform hpFill, xpFill, abFill;
             public Image abImage;
+            public FrameKind kind = (FrameKind)(-1);
             public float flip;           // 0 — лицом, 1 — перевёрнута (карта бита)
         }
 
@@ -31,6 +33,7 @@ namespace DungeonJam
         private Transform root;
         private Text goldText, goldDeltaText, regionText, hintText, messageText, bannerText, mobsText;
         private RectTransform goldCoin;
+        private Image regionStripImg;
         private float goldPunch, goldDeltaTimer, messageTimer;
         private int pendingDelta;
         private readonly StringBuilder sb = new StringBuilder();
@@ -62,6 +65,11 @@ namespace DungeonJam
         private CardView levelCard;
         private readonly Image[] levelOptBg = new Image[3];
         private readonly Text[] levelOptText = new Text[3];
+        private readonly Image[] levelOptGlow = new Image[3];
+        private readonly FrameKind[] levelOptKind = { (FrameKind)(-1), (FrameKind)(-1), (FrameKind)(-1) };
+        private readonly FrameKind[] shopRowKind = new FrameKind[64];
+        private readonly FrameKind[] slotKind = new FrameKind[Inventory.SlotCount];
+        private Text setupHint, rewardHint;
         private readonly List<Image> shopRows = new List<Image>();
         private readonly List<Text> shopRowText = new List<Text>();
         private TrainerDefinition setupBuiltFor;
@@ -105,27 +113,31 @@ namespace DungeonJam
             scaler.matchWidthOrHeight = 0.5f;
             root = cgo.transform;
 
-            // Золото — сверху по центру.
-            var goldPanel = Img("GoldPanel", root, PanelColor).rectTransform;
-            Place(goldPanel, new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(300f, 76f));
-            Img("GoldStripe", goldPanel, GoldColor * 0.8f).rectTransform.Also(r => { r.anchorMin = new Vector2(0f, 0f); r.anchorMax = new Vector2(1f, 0f); r.pivot = new Vector2(0.5f, 0f); r.sizeDelta = new Vector2(0f, 4f); r.anchoredPosition = Vector2.zero; });
-            goldCoin = Img("Coin", goldPanel, GoldColor).rectTransform;
+            // Золото — сверху по центру: панель в рамке, ромб-монета.
+            var goldPanel = UIStyle.Panel("GoldPanel", root, FrameKind.Bronze, 2f).rectTransform;
+            Place(goldPanel, new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(290f, 78f));
+            goldCoin = Img("Coin", goldPanel, new Color(0.25f, 0.16f, 0.05f)).rectTransform;
             goldCoin.anchorMin = goldCoin.anchorMax = new Vector2(0f, 0.5f);
-            goldCoin.anchoredPosition = new Vector2(46f, 2f);
-            goldCoin.sizeDelta = new Vector2(34f, 34f);
+            goldCoin.anchoredPosition = new Vector2(50f, 0f);
+            goldCoin.sizeDelta = new Vector2(38f, 38f);
             goldCoin.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            Img("CoinInner", goldCoin, new Color(0.75f, 0.5f, 0.1f)).rectTransform.sizeDelta = new Vector2(14f, 14f);
+            Img("CoinFace", goldCoin, GoldColor).rectTransform.sizeDelta = new Vector2(32f, 32f);
+            Img("CoinShade", goldCoin, new Color(0.85f, 0.55f, 0.12f)).rectTransform.Also(r => { r.sizeDelta = new Vector2(16f, 32f); r.anchoredPosition = new Vector2(8f, 0f); });
+            Img("CoinInner", goldCoin, new Color(0.55f, 0.32f, 0.06f)).rectTransform.sizeDelta = new Vector2(12f, 12f);
             var goldLabel = Txt("GoldLabel", goldPanel, "ЗОЛОТО", 14, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.7f));
-            Stretch(goldLabel.rectTransform, 90f, 6f, 10f, 6f);
-            goldText = Txt("Gold", goldPanel, "0", 42, TextAnchor.MiddleLeft, GoldColor);
-            Stretch(goldText.rectTransform, 90f, 4f, 10f, 0f);
+            Stretch(goldLabel.rectTransform, 92f, 10f, 10f, 6f);
+            goldText = Txt("Gold", goldPanel, "0", 40, TextAnchor.LowerLeft, GoldColor);
+            Stretch(goldText.rectTransform, 92f, 4f, 10f, 6f);
             goldDeltaText = Txt("GoldDelta", root, "", 30, TextAnchor.MiddleCenter, GoldColor);
             Place(goldDeltaText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(300f, 40f));
 
-            // Регион / соперник — слева сверху.
+            // Регион / соперник — слева сверху, на тающей тёмной полосе.
+            var regionStrip = UIStyle.FadeStrip("RegionStrip", root, new Color(0f, 0f, 0f, 0.62f));
+            Place(regionStrip.rectTransform, new Vector2(0f, 1f), new Vector2(0f, -10f), new Vector2(820f, 92f), new Vector2(0f, 1f));
+            regionStripImg = regionStrip;
             regionText = Txt("Region", root, "", 22, TextAnchor.UpperLeft, Parchment);
             GameFont.MakeTitle(regionText, 22);
-            Place(regionText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -22f), new Vector2(760f, 90f), new Vector2(0f, 1f));
+            Place(regionText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -20f), new Vector2(760f, 90f), new Vector2(0f, 1f));
             mobsText = Txt("Mobs", root, "", 22, TextAnchor.UpperRight, new Color(0.9f, 0.6f, 0.6f));
             Place(mobsText.rectTransform, new Vector2(1f, 1f), new Vector2(-28f, -300f), new Vector2(500f, 30f), new Vector2(1f, 1f));
 
@@ -158,14 +170,15 @@ namespace DungeonJam
 
         private void BuildBag()
         {
-            bagRect = Img("Bag", root, PanelColor).rectTransform;
-            Place(bagRect, new Vector2(0f, 0f), new Vector2(18f, 18f), new Vector2(12f + Inventory.SlotCount * 60f, 92f), new Vector2(0f, 0f));
+            bagRect = UIStyle.Panel("Bag", root, FrameKind.Bronze, 2f).rectTransform;
+            Place(bagRect, new Vector2(0f, 0f), new Vector2(18f, 18f), new Vector2(24f + Inventory.SlotCount * 60f, 104f), new Vector2(0f, 0f));
             var cap = Txt("Caption", bagRect, "СУМКА  <size=13><color=#aaaaaa>колесо / 1–4 — выбор · F / X — выпить</color></size>", 15, TextAnchor.UpperLeft, Parchment);
-            Place(cap.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -4f), new Vector2(400f, 20f), new Vector2(0f, 1f));
+            Place(cap.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -10f), new Vector2(400f, 20f), new Vector2(0f, 1f));
             for (int i = 0; i < Inventory.SlotCount; i++)
             {
-                var s = Img("Slot" + i, bagRect, new Color(0.12f, 0.12f, 0.16f, 0.9f));
-                Place(s.rectTransform, new Vector2(0f, 0f), new Vector2(8f + i * 60f, 8f), new Vector2(54f, 54f), new Vector2(0f, 0f));
+                var s = UIStyle.Panel("Slot" + i, bagRect, FrameKind.Plain, 1f);
+                slotKind[i] = FrameKind.Plain;
+                Place(s.rectTransform, new Vector2(0f, 0f), new Vector2(14f + i * 60f, 12f), new Vector2(54f, 54f), new Vector2(0f, 0f));
                 slotBg[i] = s;
                 slotIcon[i] = Img("Icon", s.rectTransform, Color.clear);
                 slotIcon[i].rectTransform.sizeDelta = new Vector2(42f, 42f);
@@ -181,19 +194,21 @@ namespace DungeonJam
         /// <summary>Питомец в бою: имя, уровень, здоровье (над сумкой слева внизу).</summary>
         private void BuildPetPanel()
         {
-            petPanel = Img("PetPanel", root, PanelColor).rectTransform;
-            Place(petPanel, new Vector2(0f, 0f), new Vector2(18f, 122f), new Vector2(330f, 78f), new Vector2(0f, 0f));
+            petPanel = UIStyle.Panel("PetPanel", root, FrameKind.Bronze, 2f).rectTransform;
+            Place(petPanel, new Vector2(0f, 0f), new Vector2(18f, 132f), new Vector2(350f, 90f), new Vector2(0f, 0f));
             petName = Txt("Name", petPanel, "", 22, TextAnchor.UpperLeft, Parchment);
-            Place(petName.rectTransform, new Vector2(0f, 1f), new Vector2(10f, -6f), new Vector2(230f, 28f), new Vector2(0f, 1f));
+            Place(petName.rectTransform, new Vector2(0f, 1f), new Vector2(18f, -12f), new Vector2(230f, 28f), new Vector2(0f, 1f));
             petLevel = Txt("Level", petPanel, "", 20, TextAnchor.UpperRight, GoldColor);
-            Place(petLevel.rectTransform, new Vector2(1f, 1f), new Vector2(-10f, -7f), new Vector2(110f, 28f), new Vector2(1f, 1f));
+            Place(petLevel.rectTransform, new Vector2(1f, 1f), new Vector2(-18f, -13f), new Vector2(110f, 28f), new Vector2(1f, 1f));
             var hpBg = Img("HpBg", petPanel, new Color(0.08f, 0.06f, 0.06f, 0.95f)).rectTransform;
-            Place(hpBg, new Vector2(0f, 0f), new Vector2(10f, 20f), new Vector2(310f, 18f), new Vector2(0f, 0f));
-            petHpFill = Img("HpFill", hpBg, new Color(0.45f, 0.85f, 0.4f)).rectTransform;
+            Place(hpBg, new Vector2(0f, 0f), new Vector2(16f, 28f), new Vector2(318f, 18f), new Vector2(0f, 0f));
+            var petHpImg = Img("HpFill", hpBg, new Color(0.45f, 0.85f, 0.4f));
+            UIStyle.MakeBar(petHpImg);
+            petHpFill = petHpImg.rectTransform;
             petHpFill.anchorMin = Vector2.zero; petHpFill.anchorMax = Vector2.one; petHpFill.pivot = new Vector2(0f, 0.5f);
             petHpFill.offsetMin = petHpFill.offsetMax = Vector2.zero;
             var xpBg = Img("XpBg", petPanel, new Color(0.08f, 0.06f, 0.06f, 0.95f)).rectTransform;
-            Place(xpBg, new Vector2(0f, 0f), new Vector2(10f, 8f), new Vector2(310f, 6f), new Vector2(0f, 0f));
+            Place(xpBg, new Vector2(0f, 0f), new Vector2(16f, 15f), new Vector2(318f, 7f), new Vector2(0f, 0f));
             petXpFill = Img("XpFill", xpBg, new Color(0.5f, 0.75f, 1f)).rectTransform;
             petXpFill.anchorMin = Vector2.zero; petXpFill.anchorMax = Vector2.one; petXpFill.pivot = new Vector2(0f, 0.5f);
             petXpFill.offsetMin = petXpFill.offsetMax = Vector2.zero;
@@ -218,16 +233,43 @@ namespace DungeonJam
             petXpFill.anchorMax = new Vector2(pet.XpNormalized, 1f);
         }
 
-        private GameObject Overlay(string name, string title, out Text titleText, float alpha = 0.78f)
+        private GameObject Overlay(string name, string title, out Text titleText, float alpha = 0.62f)
         {
             var panel = Img(name, root, new Color(0.02f, 0.015f, 0.03f, alpha)).gameObject;
             Stretch((RectTransform)panel.transform, 0f, 0f, 0f, 0f);
-            titleText = Txt("Title", panel.transform, title, 46, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.4f));
-            GameFont.MakeTitle(titleText, 46);
-            Place(titleText.rectTransform, new Vector2(0.5f, 0.92f), Vector2.zero, new Vector2(1600f, 90f));
+            titleText = Txt("Title", panel.transform, title, 54, TextAnchor.MiddleCenter, UIStyle.TitleColor);
+            GameFont.MakeTitle(titleText, 54);
+            var to = titleText.GetComponent<Outline>();
+            if (to != null) { to.effectDistance = new Vector2(3f, -3f); to.effectColor = new Color(0.12f, 0.05f, 0f, 0.95f); }
+            Place(titleText.rectTransform, new Vector2(0.5f, 0.9f), Vector2.zero, new Vector2(1700f, 100f));
             panel.SetActive(false);
             return panel;
         }
+
+        /// <summary>Плашка подсказок в рамке (снизу по центру); размер подстраивается под текст в SetPlate.</summary>
+        private static Text HintPlate(Transform parent, string text, float y, int size = 22)
+        {
+            var plate = UIStyle.Panel("HintPlate", parent, FrameKind.Plain, 2f).rectTransform;
+            Place(plate, new Vector2(0.5f, 0f), new Vector2(0f, y), new Vector2(600f, 56f), new Vector2(0.5f, 0f));
+            var t = Txt("Text", plate, "", size, TextAnchor.MiddleCenter, new Color(0.88f, 0.86f, 0.8f));
+            Stretch(t.rectTransform, 28f, 6f, 28f, 6f);
+            SetPlate(t, text);
+            return t;
+        }
+
+        private static void SetPlate(Text t, string text)
+        {
+            if (t.text == text) return;
+            t.text = text;
+            var plate = (RectTransform)t.transform.parent;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float w = Mathf.Min(1800f, t.preferredWidth + 60f);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            plate.sizeDelta = new Vector2(w, Mathf.Max(56f, t.preferredHeight + 24f));
+            plate.gameObject.SetActive(!string.IsNullOrEmpty(text));
+        }
+
+        private static string Keys(string a, string b) => $"{UIStyle.Key(a)} / {UIStyle.Key(b)}";
 
         private void BuildSetupPanel()
         {
@@ -245,48 +287,52 @@ namespace DungeonJam
             Place(setupControllers.rectTransform, new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(1700f, 80f));
             setupPet = Txt("Pet", t, "", 26, TextAnchor.MiddleCenter, Color.white);
             Place(setupPet.rectTransform, new Vector2(0.5f, 0.155f), Vector2.zero, new Vector2(1700f, 40f));
-            var hint = Txt("Hint", t, "←/→ — карта  ·  Enter / A — взять или убрать  ·  Tab / Y — бросить кости и начать",
-                24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(hint.rectTransform, new Vector2(0.5f, 0.1f), Vector2.zero, new Vector2(1700f, 40f));
+            setupHint = HintPlate(t, $"{Keys("←", "→")} карта    {Keys("Enter", "A")} взять / убрать    {Keys("Tab", "Y")} бросить кости и начать", 40f);
         }
 
         private void BuildLevelPanel()
         {
             levelPanel = Overlay("LevelUp", "НОВЫЙ УРОВЕНЬ!", out levelTitle);
             var t = levelPanel.transform;
-            levelCard = MakeCard(t, new Vector2(260f, 360f), false);
-            Place(levelCard.rect, new Vector2(0.5f, 0.55f), new Vector2(-420f, 0f), new Vector2(260f, 360f));
+            levelCard = MakeCard(t, new Vector2(270f, 390f), false);
+            Place(levelCard.rect, new Vector2(0.5f, 0.52f), new Vector2(-430f, 0f), new Vector2(270f, 390f));
+            // Окно выбора: три плашки с иконками, выбранная — в золотой рамке со свечением.
+            var win = UIStyle.Panel("Choices", t, FrameKind.Bronze).rectTransform;
+            Place(win, new Vector2(0.5f, 0.52f), new Vector2(170f, 0f), new Vector2(720f, 400f));
             string[] names = { "УРОН", "СКОРОСТЬ", "ЗДОРОВЬЕ" };
+            UIIcon[] icons = { UIIcon.Sword, UIIcon.Boot, UIIcon.Heart };
             for (int i = 0; i < 3; i++)
             {
-                var bg = Img("Opt" + i, t, new Color(0.1f, 0.08f, 0.07f, 0.95f));
-                Place(bg.rectTransform, new Vector2(0.5f, 0.55f), new Vector2(180f, 120f - i * 125f), new Vector2(640f, 110f));
+                var bg = UIStyle.Panel("Opt" + i, win, FrameKind.Plain, 2f);
+                Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -26f - i * 120f), new Vector2(660f, 108f), new Vector2(0.5f, 1f));
                 levelOptBg[i] = bg;
-                var head = Txt("Head", bg.rectTransform, $"{i + 1}. {names[i]}", 34, TextAnchor.UpperLeft, Parchment);
-                Stretch(head.rectTransform, 20f, 10f, 20f, 50f);
-                levelOptText[i] = Txt("Body", bg.rectTransform, "", 22, TextAnchor.LowerLeft, new Color(0.8f, 0.8f, 0.8f));
-                Stretch(levelOptText[i].rectTransform, 20f, 50f, 20f, 12f);
+                levelOptGlow[i] = UIStyle.Glow(bg.rectTransform, new Color(1f, 0.8f, 0.3f, 0.75f), 20f);
+                levelOptGlow[i].gameObject.SetActive(false);
+                var icon = UIStyle.Icon("Icon", bg.rectTransform, icons[i], 52f);
+                Place(icon.rectTransform, new Vector2(0f, 1f), new Vector2(22f, -14f), new Vector2(44f, 44f), new Vector2(0f, 1f));
+                var head = Txt("Head", bg.rectTransform, $"{i + 1}. {names[i]}", 34, TextAnchor.UpperLeft, UIStyle.TitleColor);
+                GameFont.MakeTitle(head, 30);
+                Stretch(head.rectTransform, 78f, 16f, 20f, 50f);
+                levelOptText[i] = Txt("Body", bg.rectTransform, "", 22, TextAnchor.LowerLeft, new Color(0.86f, 0.85f, 0.8f));
+                Stretch(levelOptText[i].rectTransform, 24f, 56f, 20f, 16f);
             }
-            levelInfo = Txt("Info", t, "", 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(levelInfo.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(1600f, 40f));
+            levelInfo = HintPlate(t, "", 40f);
         }
 
         private void BuildRewardPanel()
         {
             rewardPanel = Overlay("CardReward", BattleManager.DefaultRewardTitle, out rewardTitle);
             rewardRow = NewRect("Row", rewardPanel.transform);
-            Place(rewardRow, new Vector2(0.5f, 0.52f), Vector2.zero, new Vector2(10f, 10f));
-            var hint = Txt("Hint", rewardPanel.transform, "←/→ — выбор  ·  Enter / A — забрать карту", 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(hint.rectTransform, new Vector2(0.5f, 0.08f), Vector2.zero, new Vector2(1600f, 40f));
+            Place(rewardRow, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
+            rewardHint = HintPlate(rewardPanel.transform, $"{Keys("←", "→")} выбор     {Keys("Enter", "A")} — забрать карту", 40f);
         }
 
         private void BuildDeckPanel()
         {
             deckPanel = Overlay("Deck", "КОЛОДА ОТЦА", out _);
             deckGrid = NewRect("Grid", deckPanel.transform);
-            Place(deckGrid, new Vector2(0.5f, 0.55f), Vector2.zero, new Vector2(10f, 10f));
-            deckInfo = Txt("Info", deckPanel.transform, "", 24, TextAnchor.MiddleCenter, new Color(0.8f, 0.8f, 0.85f));
-            Place(deckInfo.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(1700f, 80f));
+            Place(deckGrid, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(10f, 10f));
+            deckInfo = HintPlate(deckPanel.transform, "", 30f, 22);
         }
 
         private void BuildShopPanel()
@@ -295,68 +341,93 @@ namespace DungeonJam
             shopList = NewRect("List", shopPanel.transform);
             Place(shopList, new Vector2(0.5f, 0.8f), Vector2.zero, new Vector2(1100f, 10f), new Vector2(0.5f, 1f));
             shopHint = Txt("Hint", shopPanel.transform, "", 28, TextAnchor.MiddleCenter, Parchment);
-            Place(shopHint.rectTransform, new Vector2(0.5f, 0.17f), Vector2.zero, new Vector2(1600f, 50f));
-            shopGold = Txt("Info", shopPanel.transform, "", 22, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(shopGold.rectTransform, new Vector2(0.5f, 0.09f), Vector2.zero, new Vector2(1600f, 40f));
+            Place(shopHint.rectTransform, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1600f, 50f));
+            shopGold = HintPlate(shopPanel.transform, "", 40f);
         }
 
         // ---------------- Карта ----------------
         private CardView MakeCard(Transform parent, Vector2 size, bool bars)
         {
             var v = new CardView();
-            v.frame = Img("Card", parent, new Color(0.6f, 0.5f, 0.3f));
+            v.frame = UIStyle.Panel("Card", parent, FrameKind.Bronze, 2f);
             v.rect = v.frame.rectTransform;
             v.rect.sizeDelta = size;
-            v.inner = Img("Inner", v.rect, new Color(0.08f, 0.07f, 0.09f, 0.97f));
-            Stretch(v.inner.rectTransform, 4f, 4f, 4f, 4f);
-            float w = size.x, h = size.y;
-            float artH = Mathf.Round(h * (bars ? 0.38f : 0.42f));
+            v.glow = UIStyle.Glow(v.rect, new Color(1f, 0.8f, 0.3f, 0.85f), 28f);
+            v.glow.gameObject.SetActive(false);
+            v.inner = Img("Tint", v.rect, Color.clear);
+            Stretch(v.inner.rectTransform, 8f, 8f, 8f, 8f);
+            float w = size.x, h = size.y, pad = 12f;
+            int titleSize = Mathf.RoundToInt(Mathf.Clamp(w * 0.085f, 15f, 28f));
 
-            v.title = Txt("Title", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.085f, 15f, 26f)), TextAnchor.UpperLeft, Parchment);
-            Place(v.title.rectTransform, new Vector2(0f, 1f), new Vector2(10f, -8f), new Vector2(w - 70f, 30f), new Vector2(0f, 1f));
-            v.level = Txt("Level", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.075f, 14f, 22f)), TextAnchor.UpperRight, new Color(0.8f, 0.7f, 1f));
-            Place(v.level.rectTransform, new Vector2(1f, 1f), new Vector2(-10f, -9f), new Vector2(70f, 28f), new Vector2(1f, 1f));
+            v.title = Txt("Title", v.rect, "", titleSize, TextAnchor.UpperLeft, Parchment);
+            Place(v.title.rectTransform, new Vector2(0f, 1f), new Vector2(pad + 2f, -11f), new Vector2(w - 84f, titleSize + 10f), new Vector2(0f, 1f));
+            v.level = Txt("Level", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.07f, 13f, 20f)), TextAnchor.UpperRight, new Color(0.8f, 0.7f, 1f));
+            Place(v.level.rectTransform, new Vector2(1f, 1f), new Vector2(-pad - 2f, -13f), new Vector2(80f, 28f), new Vector2(1f, 1f));
 
-            v.art = Img("Art", v.rect, Color.gray);
-            Place(v.art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(w - 20f, artH), new Vector2(0.5f, 1f));
-            v.art.preserveAspect = false;
-            v.initial = Txt("Initial", v.art.rectTransform, "", Mathf.RoundToInt(artH * 0.6f), TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f));
+            // Иллюстрация: тёмная кромка, подложка цвета класса, квадратный арт обрезан по высоте окна.
+            float top = 16f + titleSize + 6f;
+            float artH = Mathf.Round(h * (bars ? 0.36f : 0.44f));
+            float aw = w - pad * 2f;
+            var artFrame = Img("ArtFrame", v.rect, new Color(0.02f, 0.015f, 0.01f, 1f));
+            Place(artFrame.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -top + 2f), new Vector2(aw + 4f, artH + 4f), new Vector2(0.5f, 1f));
+            v.artBg = Img("ArtBg", artFrame.rectTransform, Color.gray);
+            v.artBg.sprite = UIStyle.FadeSprite();
+            Stretch(v.artBg.rectTransform, 2f, 2f, 2f, 2f);
+            v.artBg.gameObject.AddComponent<RectMask2D>();
+            v.art = Img("Art", v.artBg.rectTransform, Color.white);
+            Place(v.art.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(aw, aw), new Vector2(0.5f, 1f));
+            v.art.preserveAspect = true;
+            v.artRaw = NewRect("Live", v.artBg.rectTransform).gameObject.AddComponent<RawImage>();
+            v.artRaw.raycastTarget = false;
+            Place(v.artRaw.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, aw * 0.02f), new Vector2(aw, aw), new Vector2(0.5f, 1f));
+            v.artRaw.enabled = false;
+            v.initial = Txt("Initial", v.artBg.rectTransform, "", Mathf.RoundToInt(artH * 0.6f), TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.85f));
             Stretch(v.initial.rectTransform, 0f, 0f, 0f, 0f);
-            v.badge = Txt("Badge", v.art.rectTransform, "", 16, TextAnchor.LowerRight, new Color(1f, 0.85f, 0.3f));
+            v.badge = Txt("Badge", v.artBg.rectTransform, "", 16, TextAnchor.LowerRight, new Color(1f, 0.85f, 0.3f));
             Stretch(v.badge.rectTransform, 4f, 4f, 6f, 4f);
 
-            float y = -38f - artH - 8f;
+            float y = -top - artH - 10f;
             if (bars)
             {
-                var hpBg = Img("HpBg", v.rect, new Color(0.18f, 0.03f, 0.03f, 1f)).rectTransform;
-                Place(hpBg, new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(w - 20f, 20f), new Vector2(0f, 1f));
-                v.hpFill = Img("HpFill", hpBg, new Color(0.85f, 0.15f, 0.15f)).rectTransform;
+                var hpBg = Img("HpBg", v.rect, new Color(0.14f, 0.03f, 0.03f, 1f)).rectTransform;
+                Place(hpBg, new Vector2(0f, 1f), new Vector2(pad, y), new Vector2(w - pad * 2f, 20f), new Vector2(0f, 1f));
+                var hpImg = Img("HpFill", hpBg, new Color(0.85f, 0.18f, 0.15f));
+                UIStyle.MakeBar(hpImg);
+                v.hpFill = hpImg.rectTransform;
                 Stretch(v.hpFill, 0f, 0f, 0f, 0f);
                 v.hpText = Txt("HpText", hpBg, "", 15, TextAnchor.MiddleCenter, Color.white);
                 Stretch(v.hpText.rectTransform, 0f, 0f, 0f, 0f);
                 y -= 26f;
             }
-            v.stats = Txt("Stats", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.064f, 13f, 19f)), TextAnchor.UpperLeft, new Color(0.88f, 0.86f, 0.8f));
-            float statsH = bars ? 40f : h + y - 34f;
-            Place(v.stats.rectTransform, new Vector2(0f, 1f), new Vector2(10f, y), new Vector2(w - 20f, statsH), new Vector2(0f, 1f));
+            v.stats = Txt("Stats", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.064f, 13f, 19f)), TextAnchor.UpperLeft, new Color(0.9f, 0.88f, 0.82f));
+            float statsH = bars ? 40f : h + y - 44f;
+            Place(v.stats.rectTransform, new Vector2(0f, 1f), new Vector2(pad + 2f, y), new Vector2(w - pad * 2f - 4f, statsH), new Vector2(0f, 1f));
+            // Длинные описания ужимаются по месту, а не залезают на подпись редкости.
+            v.stats.resizeTextForBestFit = true;
+            v.stats.resizeTextMaxSize = v.stats.fontSize;
+            v.stats.resizeTextMinSize = Mathf.Max(9, v.stats.fontSize - 7);
+            v.stats.verticalOverflow = VerticalWrapMode.Truncate;
             y -= statsH;
             if (bars)
             {
-                var xpBg = Img("XpBg", v.rect, new Color(0.1f, 0.05f, 0.15f, 1f)).rectTransform;
-                Place(xpBg, new Vector2(0f, 1f), new Vector2(10f, y - 2f), new Vector2(w - 20f, 6f), new Vector2(0f, 1f));
-                v.xpFill = Img("XpFill", xpBg, new Color(0.65f, 0.45f, 1f)).rectTransform;
+                var xpBg = Img("XpBg", v.rect, new Color(0.08f, 0.04f, 0.12f, 1f)).rectTransform;
+                Place(xpBg, new Vector2(0f, 1f), new Vector2(pad, y - 2f), new Vector2(w - pad * 2f, 7f), new Vector2(0f, 1f));
+                var xpImg = Img("XpFill", xpBg, new Color(0.65f, 0.45f, 1f));
+                UIStyle.MakeBar(xpImg);
+                v.xpFill = xpImg.rectTransform;
                 Stretch(v.xpFill, 0f, 0f, 0f, 0f);
-                var abBg = Img("AbBg", v.rect, new Color(0.05f, 0.05f, 0.12f, 1f)).rectTransform;
-                Place(abBg, new Vector2(0f, 1f), new Vector2(10f, y - 11f), new Vector2(w - 20f, 6f), new Vector2(0f, 1f));
+                var abBg = Img("AbBg", v.rect, new Color(0.04f, 0.05f, 0.11f, 1f)).rectTransform;
+                Place(abBg, new Vector2(0f, 1f), new Vector2(pad, y - 12f), new Vector2(w - pad * 2f, 7f), new Vector2(0f, 1f));
                 v.abImage = Img("AbFill", abBg, new Color(0.4f, 0.7f, 1f));
+                UIStyle.MakeBar(v.abImage);
                 v.abFill = v.abImage.rectTransform;
                 Stretch(v.abFill, 0f, 0f, 0f, 0f);
             }
-            v.foot = Txt("Foot", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.058f, 12f, 17f)), TextAnchor.LowerCenter, new Color(0.75f, 0.75f, 0.8f));
-            Place(v.foot.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(w - 16f, 40f), new Vector2(0.5f, 0f));
+            v.foot = Txt("Foot", v.rect, "", Mathf.RoundToInt(Mathf.Clamp(w * 0.058f, 12f, 18f)), TextAnchor.LowerCenter, new Color(0.75f, 0.75f, 0.8f));
+            Place(v.foot.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(w - 20f, 40f), new Vector2(0.5f, 0f));
 
             v.shade = Img("Shade", v.rect, new Color(0.05f, 0.03f, 0.06f, 0.92f));
-            Stretch(v.shade.rectTransform, 0f, 0f, 0f, 0f);
+            Stretch(v.shade.rectTransform, 4f, 4f, 4f, 4f);
             var shadeText = Txt("Text", v.shade.rectTransform, "КАРТА\nБИТА", 26, TextAnchor.MiddleCenter, new Color(0.8f, 0.35f, 0.3f));
             Stretch(shadeText.rectTransform, 0f, 0f, 0f, 0f);
             v.shade.gameObject.SetActive(false);
@@ -365,19 +436,32 @@ namespace DungeonJam
 
         private static string Initial(ClassDefinition c) => c != null && !string.IsNullOrEmpty(c.displayName) ? c.displayName.Substring(0, 1) : "?";
 
-        private static string RarityName(CardRarity r) => r switch
-        {
-            CardRarity.Legendary => "<color=#FFB84D>★ легендарная</color>",
-            CardRarity.Shop => "<color=#7FC8FF>редкая</color>",
-            _ => "<color=#C8C0B0>наследство</color>"
-        };
+        private static string RarityName(CardRarity r) =>
+            $"<color=#{ColorUtility.ToHtmlStringRGB(UIStyle.RarityColor(r))}>{UIStyle.RarityLabel(r)}</color>";
 
+        private static void SetKind(CardView v, FrameKind kind)
+        {
+            if (v.kind == kind) return;
+            v.kind = kind;
+            UIStyle.SetFrame(v.frame, kind, 2f);
+        }
+
+        /// <summary>Арт карты: иллюстрация класса, иначе живая модель (Наследник, Легенда), иначе буква.</summary>
         private void SetArt(CardView v, ClassDefinition cls, Color tint)
         {
-            v.art.sprite = cls != null ? cls.portrait : null;
-            v.art.color = v.art.sprite != null ? Color.white : Color.Lerp(tint, Color.black, 0.35f);
-            v.initial.text = v.art.sprite != null ? "" : Initial(cls);
-            v.frame.color = Color.Lerp(tint, new Color(0.6f, 0.5f, 0.3f), 0.35f);
+            var sp = cls != null ? cls.portrait : null;
+            var live = sp == null && cls != null ? PortraitStage.Get(cls.modelPrefab) : null;
+            v.art.enabled = sp != null;
+            if (sp != null && v.art.sprite != sp) v.art.sprite = sp;
+            v.artRaw.enabled = live != null;
+            if (live != null)
+            {
+                live.Touch();
+                live.Talk = 0f;
+                if (v.artRaw.texture != live.Texture) v.artRaw.texture = live.Texture;
+            }
+            v.artBg.color = Color.Lerp(tint, new Color(0.05f, 0.04f, 0.05f), 0.5f);
+            v.initial.text = sp == null && live == null ? Initial(cls) : "";
         }
 
         /// <summary>Карта без бойца (колода, подготовка, прокачка): уровень, очки, базовые числа.</summary>
@@ -398,15 +482,16 @@ namespace DungeonJam
             }
             if (cls != null)
             {
-                sb.Append($"<color=#9EC5FF>{cls.abilityName}</color>");
+                sb.Append($"<color=#8FB8FF>{cls.abilityName}</color>");
                 if (!string.IsNullOrEmpty(cls.abilityDescription)) sb.Append($": {cls.abilityDescription}");
             }
             v.stats.text = sb.ToString();
             v.foot.text = foot ?? (cls != null ? RarityName(cls.rarity) : "");
             v.shade.gameObject.SetActive(false);
             v.rect.localScale = Vector3.one * (cursor ? 1.08f : 1f);
-            if (cursor) v.frame.color = CursorColor;
-            v.inner.color = selected ? new Color(0.16f, 0.13f, 0.06f, 0.97f) : new Color(0.08f, 0.07f, 0.09f, 0.97f);
+            SetKind(v, cursor ? FrameKind.Gold : cls != null ? UIStyle.RarityFrame(cls.rarity) : FrameKind.Bronze);
+            if (v.glow.gameObject.activeSelf != cursor) v.glow.gameObject.SetActive(cursor);
+            v.inner.color = selected ? new Color(1f, 0.78f, 0.3f, 0.1f) : Color.clear;
         }
 
         /// <summary>Карта бойца на доске: живые HP, урон с учётом кубика и баффов, опыт, перезарядка умения.</summary>
@@ -416,8 +501,9 @@ namespace DungeonJam
             var cls = p.ClassDef;
             Color tint = p.Team == Team.Player ? p.IndexColor : (battle != null && battle.Trainer != null ? battle.Trainer.color : Color.red);
             SetArt(v, cls, cls != null ? cls.color : tint);
-            v.frame.color = Color.Lerp(tint, Color.white, 0.15f);
+            SetKind(v, p.Team == Team.Player ? (cls != null ? UIStyle.RarityFrame(cls.rarity) : FrameKind.Bronze) : FrameKind.Blood);
             v.title.text = cls != null ? cls.displayName : "?";
+            v.title.color = Color.Lerp(tint, Color.white, 0.55f);
             var card = p.Card;
             v.level.text = card != null ? $"ур. {card.level}" : "";
             v.badge.text = p.Team == Team.Player && p.Input != null ? (p.Input.IsHuman ? p.Input.DisplayName : "ИИ") : "";
@@ -498,6 +584,7 @@ namespace DungeonJam
                 regionText.text = "Чердак отцовского дома";
             else regionText.text = gm.Region >= 0 && gm.regionNames != null && gm.Region < gm.regionNames.Length ? gm.regionNames[gm.Region] : "";
 
+            regionStripImg.enabled = !string.IsNullOrEmpty(regionText.text);
             bool menus = st == GameState.BattleSetup || st == GameState.LevelUp || st == GameState.CardReward || st == GameState.Deck || st == GameState.Shop || st == GameState.Journal || st == GameState.Map;
             bagRect.gameObject.SetActive(!menus && (st == GameState.Overworld || st == GameState.Playing || st == GameState.BattleIntro));
             UpdateBag(inBattle);
@@ -529,7 +616,8 @@ namespace DungeonJam
             {
                 var s = gm.Bag[i];
                 bool sel = inv != null && i == inv.Selected;
-                slotBg[i].color = sel ? new Color(0.95f, 0.75f, 0.3f, 0.95f) : new Color(0.12f, 0.12f, 0.16f, 0.9f);
+                var sk = sel ? FrameKind.Gold : FrameKind.Plain;
+                if (slotKind[i] != sk) { slotKind[i] = sk; UIStyle.SetFrame(slotBg[i], sk, 1f); }
                 slotIcon[i].color = s.IsEmpty ? Color.clear : s.item.color;
                 slotLabel[i].text = s.IsEmpty ? "" : s.item.shortName;
                 slotCount[i].text = s.IsEmpty || s.count <= 1 ? "" : "x" + s.count;
@@ -663,22 +751,28 @@ namespace DungeonJam
             if (card.Class != null && card.Class.weaponFamily == WeaponFamily.Bow && card.level >= PlayerCombat.MagicArrowLevel)
                 levelTitle.text += "\n<size=60%><color=#7FD8FF>Магические стрелы: рикошет к ещё "
                                    + PlayerCombat.MagicArrowRicochets + " врагам</color></size>";
+            // Превью: значение сейчас → после вложения очка.
+            var cls = card.Class;
+            float cd = cls != null && cls.attackCooldown > 0f ? cls.attackCooldown : 0.5f;
+            const string good = "<color=#74F274>", dim = "<color=#9a968c>";
             string[] body =
             {
-                $"+{HeroCard.DamagePerPoint * 100f:0}% урона атак и умений   <color=#aaaaaa>(сейчас {card.dmgPts})</color>",
-                $"+{HeroCard.SpeedPerPoint * 100f:0}% бега, +{HeroCard.AttackSpeedPerPoint * 100f:0}% скорости атаки   <color=#aaaaaa>(сейчас {card.spdPts})</color>",
-                $"+{HeroCard.HealthPerPoint * 100f:0}% здоровья   <color=#aaaaaa>(сейчас {card.hpPts})</color>"
+                $"+{HeroCard.DamagePerPoint * 100f:0}% урона атак и умений   {good}{card.Damage:0} → {card.Damage + (cls != null ? cls.attackDamage : 10f) * HeroCard.DamagePerPoint:0}</color>   {dim}вложено {card.dmgPts}</color>",
+                $"+{HeroCard.SpeedPerPoint * 100f:0}% бега, +{HeroCard.AttackSpeedPerPoint * 100f:0}% скорости атаки   {good}{card.AttackSpeedMul / cd:0.00} → {(card.AttackSpeedMul + HeroCard.AttackSpeedPerPoint) / cd:0.00} уд/с</color>   {dim}вложено {card.spdPts}</color>",
+                $"+{HeroCard.HealthPerPoint * 100f:0}% здоровья   {good}{card.MaxHealth:0} → {card.MaxHealth + (cls != null ? cls.maxHealth : 100f) * HeroCard.HealthPerPoint:0}</color>   {dim}вложено {card.hpPts}</color>"
             };
             for (int i = 0; i < 3; i++)
             {
                 bool cur = i == battle.StatCursor;
-                levelOptBg[i].color = cur ? new Color(0.35f, 0.25f, 0.08f, 0.97f) : new Color(0.1f, 0.08f, 0.07f, 0.95f);
-                levelOptBg[i].rectTransform.localScale = Vector3.one * (cur ? 1.04f : 1f);
+                var kind = cur ? FrameKind.Gold : FrameKind.Plain;
+                if (levelOptKind[i] != kind) { levelOptKind[i] = kind; UIStyle.SetFrame(levelOptBg[i], kind, 2f); }
+                if (levelOptGlow[i].gameObject.activeSelf != cur) levelOptGlow[i].gameObject.SetActive(cur);
+                levelOptBg[i].rectTransform.localScale = Vector3.one * (cur ? 1.03f : 1f);
                 levelOptText[i].text = body[i];
             }
             int more = battle.LevelUpQueue.Count - 1;
-            levelInfo.text = $"Очков: <b>{card.unspent}</b>" + (more > 0 ? $"  ·  ещё карт с очками: {more}" : "") +
-                             "     ↑/↓ — выбор  ·  Enter / A — вложить  ·  1–3 — сразу";
+            SetPlate(levelInfo, $"Очков: <b>{card.unspent}</b>" + (more > 0 ? $"  ·  ещё карт с очками: {more}" : "") +
+                                $"      {Keys("↑", "↓")} выбор    {Keys("Enter", "A")} вложить    {UIStyle.Key("1–3")} сразу");
         }
 
         // ---------------- Награда босса ----------------
@@ -698,7 +792,7 @@ namespace DungeonJam
                 for (int i = 0; i < list.Count; i++)
                 {
                     var v = MakeCard(rewardRow, new Vector2(300f, 440f), false);
-                    Place(v.rect, new Vector2(0.5f, 0.5f), new Vector2((i - (list.Count - 1) * 0.5f) * 340f, 0f), new Vector2(300f, 440f));
+                    Place(v.rect, new Vector2(0.5f, 0.5f), new Vector2((i - (list.Count - 1) * 0.5f) * 350f, 0f), new Vector2(300f, 440f));
                     rewardCards.Add(v);
                 }
             }
@@ -706,7 +800,7 @@ namespace DungeonJam
             {
                 var cls = list[i];
                 FillStatic(rewardCards[i], null, cls, false, i == battle.RewardCursor);
-                rewardCards[i].stats.text = $"{cls.description}\n\n<color=#9EC5FF>{cls.abilityName}</color>: {cls.abilityDescription}";
+                rewardCards[i].stats.text = $"{cls.description}\n\n<color=#8FB8FF>{cls.abilityName}</color>: {cls.abilityDescription}";
             }
         }
 
@@ -733,10 +827,10 @@ namespace DungeonJam
             }
             for (int i = 0; i < deckCards.Count; i++) FillStatic(deckCards[i], gm.Deck[i], null, false, i == gm.DeckCursor);
             var cur = gm.DeckCursor < gm.Deck.Count ? gm.Deck[gm.DeckCursor] : null;
-            string spend = cur != null && cur.unspent > 0 ? "Enter / A — вложить очки  ·  " : "";
-            deckInfo.text = $"Карт: {gm.Deck.Count}  ·  ←/→ — листать  ·  {spend}Tab / Esc — закрыть\n" +
+            string spendKeys = cur != null && cur.unspent > 0 ? $"{Keys("Enter", "A")} вложить очки    " : "";
+            SetPlate(deckInfo, $"Карт: {gm.Deck.Count}     {Keys("←", "→")} листать    {spendKeys}{Keys("Tab", "Esc")} закрыть\n" +
                             "<size=20><color=#aaaaaa>Опыт получают только карты, участвовавшие в партии. Новые карты — у торговца и от боссов регионов.</color></size>" +
-                            PetsLine();
+                            PetsLine());
         }
 
         private string PetsLine()
@@ -770,8 +864,9 @@ namespace DungeonJam
                 shopRowText.Clear();
                 for (int i = 0; i < shop.Offers.Count; i++)
                 {
-                    var bg = Img("Row" + i, shopList, new Color(0.1f, 0.08f, 0.07f, 0.95f));
-                    Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -i * 86f), new Vector2(1100f, 78f), new Vector2(0.5f, 1f));
+                    var bg = UIStyle.Panel("Row" + i, shopList, FrameKind.Plain, 2f);
+                    shopRowKind[i % shopRowKind.Length] = FrameKind.Plain;
+                    Place(bg.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -i * 92f), new Vector2(1100f, 84f), new Vector2(0.5f, 1f));
                     var t = Txt("Text", bg.rectTransform, "", 24, TextAnchor.MiddleLeft, Parchment);
                     Stretch(t.rectTransform, 24f, 4f, 24f, 4f);
                     shopRows.Add(bg);
@@ -783,14 +878,15 @@ namespace DungeonJam
                 var o = shop.Offers[i];
                 bool cur = i == shop.Cursor;
                 bool afford = gm.Gold >= o.price;
-                shopRows[i].color = cur ? new Color(0.35f, 0.25f, 0.08f, 0.97f) : new Color(0.1f, 0.08f, 0.07f, 0.95f);
+                var rk = cur ? FrameKind.Gold : FrameKind.Plain;
+                if (shopRowKind[i % shopRowKind.Length] != rk) { shopRowKind[i % shopRowKind.Length] = rk; UIStyle.SetFrame(shopRows[i], rk, 2f); }
                 string kind = o.hero != null ? "<color=#7FC8FF>карта героя</color>" : "<color=#9be39b>зелье</color>";
                 string price = $"<color=#{(afford ? "FFD966" : "FF7766")}>{o.price} з.</color>";
                 shopRowText[i].text = $"<color=#{ColorUtility.ToHtmlStringRGB(o.Color)}><b>{o.Name}</b></color>  <size=18>{kind}</size>   " +
                                       $"<size=18><color=#bbbbbb>{o.Description}</color></size>\n{price}";
             }
             shopHint.text = shop.Hint;
-            shopGold.text = $"Золото: {gm.Gold}  ·  ↑/↓ — выбор  ·  Enter / A — купить  ·  Esc / B — уйти";
+            SetPlate(shopGold, $"Золото: <color=#FFD966>{gm.Gold}</color>      {Keys("↑", "↓")} выбор    {Keys("Enter", "A")} купить    {Keys("Esc", "B")} уйти");
         }
 
         // ---------------- События ----------------

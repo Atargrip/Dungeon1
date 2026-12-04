@@ -23,6 +23,8 @@ namespace DungeonJam
         public int price = 120;
         [Tooltip("Портрет на карте (рендерит билдер)")]
         public Sprite portrait;
+        [Tooltip("Полная иллюстрация героя на постаменте (Art/Heroes)")]
+        public Sprite fullArt;
         [Tooltip("Короткая фраза о концепте героя на карте")]
         public string tagline;
 

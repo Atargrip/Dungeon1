@@ -19,7 +19,8 @@ MonoBehaviour:
   modelPrefab: {fileID: 5557069705531083278, guid: 92ad3079a588fb1429090c739c996faf, type: 3}
   rarity: 2
   price: 120
-  portrait: {fileID: 0}
+  portrait: {fileID: 21300000, guid: 18d76c94af342a74e86753a51ca8ec77, type: 3}
+  fullArt: {fileID: 21300000, guid: 61f11c26997397041bf5d0a7d42bcfa9, type: 3}
   tagline: "\u0417\u0430\u0449\u0438\u0442\u043D\u0438\u043A: \u043F\u0440\u0438\u043A\u0440\u044B\u0432\u0430\u0435\u0442
     \u0441\u0435\u0431\u044F \u0438 \u0434\u0440\u0443\u0433\u0430 \u043D\u0435\u0443\u044F\u0437\u0432\u0438\u043C\u043E\u0441\u0442\u044C\u044E."
   weaponFamily: 0

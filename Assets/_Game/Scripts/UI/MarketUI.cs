@@ -36,9 +36,9 @@ namespace DungeonJam
 
         private static RectTransform Panel(string name, Transform parent, Vector2 size)
         {
-            var p = HUD.Img(name, parent, PanelColor).rectTransform;
+            var p = UIStyle.Panel(name, parent, FrameKind.Bronze).rectTransform;
             HUD.Place(p, new Vector2(1f, 0.5f), new Vector2(-40f, 30f), size, new Vector2(1f, 0.5f));
-            var top = HUD.Img("Stripe", p, Gold * 0.8f).rectTransform;
+            var top = HUD.Img("Stripe", p, Color.clear).rectTransform;
             top.anchorMin = new Vector2(0f, 1f);
             top.anchorMax = new Vector2(1f, 1f);
             top.pivot = new Vector2(0.5f, 1f);
@@ -60,7 +60,7 @@ namespace DungeonJam
             auctionPanel = Panel("Auction", root, new Vector2(640f, 760f));
             aTitle = T("Title", auctionPanel, 34, TextAnchor.UpperLeft, Gold, new Vector2(30f, -20f), new Vector2(580f, 46f));
             aTitle.text = "АУКЦИОН ЯИЦ";
-            var iconBg = HUD.Img("EggBg", auctionPanel, new Color(0f, 0f, 0f, 0.35f)).rectTransform;
+            var iconBg = UIStyle.Panel("EggBg", auctionPanel, FrameKind.Plain, 2f).rectTransform;
             HUD.Place(iconBg, new Vector2(0f, 1f), new Vector2(30f, -80f), new Vector2(110f, 130f), new Vector2(0f, 1f));
             eggIcon = HUD.Img("Egg", iconBg, Color.white);
             eggIcon.rectTransform.sizeDelta = new Vector2(62f, 70f);
@@ -91,7 +91,7 @@ namespace DungeonJam
             iTitle.text = "ИНКУБАТОР";
             for (int i = 0; i < iRow.Length; i++)
             {
-                iRow[i] = HUD.Img("Row" + i, incubatorPanel, new Color(0f, 0f, 0f, 0.3f));
+                iRow[i] = UIStyle.Panel("Row" + i, incubatorPanel, FrameKind.Plain, 2f);
                 HUD.Place(iRow[i].rectTransform, new Vector2(0f, 1f), new Vector2(24f, -84f - i * 120f), new Vector2(592f, 108f), new Vector2(0f, 1f));
                 iRowText[i] = HUD.Txt("Text", iRow[i].rectTransform, "", 22, TextAnchor.UpperLeft, Parchment);
                 HUD.Stretch(iRowText[i].rectTransform, 16f, 10f, 12f, 26f);
@@ -154,7 +154,8 @@ namespace DungeonJam
             {
                 var e = i < gm.Eggs.Count ? gm.Eggs[i] : null;
                 bool sel = e != null && i == inc.Cursor;
-                iRow[i].color = sel ? new Color(0.35f, 0.27f, 0.1f, 0.9f) : new Color(0f, 0f, 0f, 0.3f);
+                var rk = sel ? FrameKind.Gold : FrameKind.Plain;
+                if (iRow[i].sprite != UIStyle.FrameSprite(rk)) UIStyle.SetFrame(iRow[i], rk, 2f);
                 if (e == null)
                 {
                     iRowText[i].text = "<color=#777777>Пустое гнездо</color>";

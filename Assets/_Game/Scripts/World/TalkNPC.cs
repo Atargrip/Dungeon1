@@ -32,6 +32,7 @@ namespace DungeonJam
             voicePitch = pitch;
             idleLines = lines;
             homeRot = transform.rotation;
+            SpeakerPortraits.Register(displayName, modelPrefab);
             if (modelPrefab != null)
             {
                 var model = Instantiate(modelPrefab, transform, false).transform;

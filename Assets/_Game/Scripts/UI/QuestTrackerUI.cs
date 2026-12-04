@@ -30,10 +30,10 @@ namespace DungeonJam
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            bg = HUD.Img("QuestTracker", cgo.transform, PanelColor);
+            bg = UIStyle.Panel("QuestTracker", cgo.transform, FrameKind.Bronze, 2f);
             panel = bg.rectTransform;
-            HUD.Place(panel, new Vector2(1f, 1f), new Vector2(-24f, -22f), new Vector2(460f, 118f), new Vector2(1f, 1f));
-            stripe = HUD.Img("Stripe", panel, Gold * 0.85f);
+            HUD.Place(panel, new Vector2(1f, 1f), new Vector2(-24f, -22f), new Vector2(470f, 128f), new Vector2(1f, 1f));
+            stripe = HUD.Img("Stripe", panel, Color.clear);
             var sr = stripe.rectTransform;
             sr.anchorMin = new Vector2(0f, 0f);
             sr.anchorMax = new Vector2(0f, 1f);
@@ -42,13 +42,13 @@ namespace DungeonJam
             sr.anchoredPosition = Vector2.zero;
 
             caption = HUD.Txt("Caption", panel, "ЗАДАНИЕ  <size=13><color=#aaaaaa>J / Select — журнал</color></size>", 15, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.75f));
-            HUD.Stretch(caption.rectTransform, 18f, 8f, 12f, 0f);
+            HUD.Stretch(caption.rectTransform, 22f, 12f, 16f, 0f);
             title = HUD.Txt("Title", panel, "", 26, TextAnchor.UpperLeft, Gold);
-            HUD.Stretch(title.rectTransform, 18f, 28f, 12f, 0f);
+            HUD.Stretch(title.rectTransform, 22f, 32f, 16f, 0f);
             objective = HUD.Txt("Objective", panel, "", 21, TextAnchor.UpperLeft, Parchment);
-            HUD.Stretch(objective.rectTransform, 18f, 62f, 12f, 0f);
+            HUD.Stretch(objective.rectTransform, 22f, 66f, 16f, 0f);
             hint = HUD.Txt("Hint", panel, "", 19, TextAnchor.UpperLeft, new Color(0.55f, 0.85f, 1f));
-            HUD.Stretch(hint.rectTransform, 18f, 92f, 12f, 0f);
+            HUD.Stretch(hint.rectTransform, 22f, 96f, 16f, 0f);
             panel.gameObject.SetActive(false);
         }
 
@@ -102,7 +102,7 @@ namespace DungeonJam
             }
 
             flash = Mathf.MoveTowards(flash, 0f, Time.unscaledDeltaTime * 1.5f);
-            bg.color = Color.Lerp(PanelColor, new Color(0.45f, 0.35f, 0.08f, 0.85f), flash);
+            bg.color = Color.Lerp(Color.white, new Color(1.6f, 1.3f, 0.6f, 1f), flash);
             float s = 1f + flash * 0.06f;
             panel.localScale = new Vector3(s, s, 1f);
         }

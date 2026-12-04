@@ -29,9 +29,13 @@ namespace DungeonJam
         private GameObject panel;
         private Text speakerText, bodyText, nextHint, skipText;
         private Image accent, skipFill;
+        private RectTransform portraitBox, barkPortraitBox;
+        private Image portraitBg, barkPortraitBg;
+        private RawImage portraitImg, barkPortraitImg;
         private GameObject barkPanel;
         private Text barkText;
         private Image barkAccent;
+        private const float PanelW = 1300f, PanelH = 214f, PortraitW = 236f;
         private Image fader;
         private Text caption;
         private GameObject letter;
@@ -67,34 +71,47 @@ namespace DungeonJam
             scaler.matchWidthOrHeight = 0.5f;
             root = cgo.transform;
 
-            // Окно диалога
-            var bg = HUD.Img("DialoguePanel", root, new Color(0.02f, 0.02f, 0.035f, 0.92f));
+            // Окно диалога: рамка в стиле карт, слева живой портрет говорящего (голова выглядывает над рамкой).
+            var bg = UIStyle.Panel("DialoguePanel", root, FrameKind.Bronze);
             panel = bg.gameObject;
-            HUD.Place(bg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 215f), new Vector2(1240f, 178f), new Vector2(0.5f, 0f));
-            accent = HUD.Img("Accent", bg.rectTransform, Color.white);
-            HUD.Place(accent.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(8f, 178f), new Vector2(0f, 0.5f));
-            var top = HUD.Img("TopLine", bg.rectTransform, new Color(1f, 1f, 1f, 0.08f));
-            HUD.Place(top.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(1240f, 2f), new Vector2(0.5f, 1f));
-            speakerText = HUD.Txt("Speaker", bg.rectTransform, "", 28, TextAnchor.UpperLeft, Color.white);
-            HUD.Stretch(speakerText.rectTransform, 34f, 14f, 30f, 130f);
-            bodyText = HUD.Txt("Body", bg.rectTransform, "", 32, TextAnchor.UpperLeft, new Color(0.95f, 0.93f, 0.88f));
-            HUD.Stretch(bodyText.rectTransform, 34f, 56f, 40f, 26f);
-            nextHint = HUD.Txt("Next", bg.rectTransform, "Enter / A  »", 18, TextAnchor.LowerRight, new Color(1f, 0.85f, 0.5f));
-            HUD.Stretch(nextHint.rectTransform, 30f, 30f, 22f, 10f);
-            skipText = HUD.Txt("Skip", bg.rectTransform, "удерживайте Esc / B — пропустить", 15, TextAnchor.LowerLeft, new Color(0.6f, 0.6f, 0.65f));
-            HUD.Stretch(skipText.rectTransform, 34f, 30f, 30f, 10f);
+            HUD.Place(bg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(PanelW, PanelH), new Vector2(0.5f, 0f));
+            portraitBox = UIStyle.Panel("PortraitBox", bg.rectTransform, FrameKind.Gold, 2f).rectTransform;
+            HUD.Place(portraitBox, new Vector2(0f, 0f), new Vector2(22f, 20f), new Vector2(PortraitW - 30f, PanelH - 40f), new Vector2(0f, 0f));
+            portraitBg = HUD.Img("PortraitBg", portraitBox, Color.white);
+            portraitBg.sprite = UIStyle.FadeSprite();
+            HUD.Stretch(portraitBg.rectTransform, 8f, 8f, 8f, 8f);
+            portraitImg = NewRaw("Portrait", portraitBox);
+            HUD.Place(portraitImg.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(PortraitW + 14f, PortraitW + 14f), new Vector2(0.5f, 0f));
+            speakerText = HUD.Txt("Speaker", bg.rectTransform, "", 32, TextAnchor.UpperLeft, Color.white);
+            GameFont.MakeTitle(speakerText, 32);
+            HUD.Stretch(speakerText.rectTransform, 40f, 22f, 40f, PanelH - 66f);
+            accent = HUD.Img("Accent", speakerText.rectTransform, Color.white);
+            HUD.Place(accent.rectTransform, new Vector2(0f, 0f), new Vector2(0f, -4f), new Vector2(260f, 2f), new Vector2(0f, 0f));
+            accent.sprite = UIStyle.FadeSprite();
+            bodyText = HUD.Txt("Body", bg.rectTransform, "", 31, TextAnchor.UpperLeft, UIStyle.TextColor);
+            HUD.Stretch(bodyText.rectTransform, 40f, 72f, 44f, 42f);
+            nextHint = HUD.Txt("Next", bg.rectTransform, $"{UIStyle.Key("Enter")} / {UIStyle.Key("A")} »", 19, TextAnchor.LowerRight, UIStyle.KeyColor);
+            HUD.Stretch(nextHint.rectTransform, 40f, 40f, 30f, 16f);
+            skipText = HUD.Txt("Skip", bg.rectTransform, "[удерживайте Esc / B] — пропустить", 16, TextAnchor.LowerLeft, new Color(0.62f, 0.6f, 0.58f));
+            HUD.Stretch(skipText.rectTransform, 40f, 40f, 30f, 16f);
             skipFill = HUD.Img("SkipFill", bg.rectTransform, new Color(1f, 0.85f, 0.4f, 0.8f));
-            HUD.Place(skipFill.rectTransform, new Vector2(0f, 0f), Vector2.zero, new Vector2(0f, 3f), new Vector2(0f, 0f));
+            HUD.Place(skipFill.rectTransform, new Vector2(0f, 0f), new Vector2(10f, 10f), new Vector2(0f, 3f), new Vector2(0f, 0f));
             panel.SetActive(false);
 
             // Короткие реплики сверху
-            var bp = HUD.Img("BarkPanel", root, new Color(0.02f, 0.02f, 0.035f, 0.82f));
+            var bp = UIStyle.Panel("BarkPanel", root, FrameKind.Bronze, 2f);
             barkPanel = bp.gameObject;
-            HUD.Place(bp.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(1100f, 74f), new Vector2(0.5f, 1f));
-            barkAccent = HUD.Img("Accent", bp.rectTransform, Color.white);
-            HUD.Place(barkAccent.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(6f, 74f), new Vector2(0f, 0.5f));
+            HUD.Place(bp.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(1120f, 88f), new Vector2(0.5f, 1f));
+            barkPortraitBox = UIStyle.Panel("PortraitBox", bp.rectTransform, FrameKind.Gold, 2f).rectTransform;
+            HUD.Place(barkPortraitBox, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(68f, 68f), new Vector2(0f, 0.5f));
+            barkPortraitBg = HUD.Img("PortraitBg", barkPortraitBox, Color.white);
+            barkPortraitBg.sprite = UIStyle.FadeSprite();
+            HUD.Stretch(barkPortraitBg.rectTransform, 6f, 6f, 6f, 6f);
+            barkPortraitImg = NewRaw("Portrait", barkPortraitBox);
+            HUD.Stretch(barkPortraitImg.rectTransform, 4f, 4f, 4f, 4f);
+            barkAccent = HUD.Img("Accent", bp.rectTransform, Color.clear);
             barkText = HUD.Txt("Text", bp.rectTransform, "", 25, TextAnchor.MiddleLeft, Color.white);
-            HUD.Stretch(barkText.rectTransform, 26f, 6f, 20f, 6f);
+            HUD.Stretch(barkText.rectTransform, 26f, 8f, 24f, 8f);
             barkPanel.SetActive(false);
             bodyMax = bodyText.fontSize;
             barkMax = barkText.fontSize;
@@ -106,6 +123,40 @@ namespace DungeonJam
             HUD.Stretch(fader.rectTransform, 0f, 0f, 0f, 0f);
             caption = HUD.Txt("Caption", root, "", 46, TextAnchor.MiddleCenter, new Color(0.9f, 0.85f, 0.75f, 0f));
             HUD.Place(caption.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600f, 200f));
+        }
+
+        private static RawImage NewRaw(string name, Transform parent)
+        {
+            var r = HUD.NewRect(name, parent).gameObject.AddComponent<RawImage>();
+            r.raycastTarget = false;
+            return r;
+        }
+
+        /// <summary>Портрет говорящего: живая модель, если она известна. Возвращает слот (или null — окно без портрета).</summary>
+        private PortraitSlot ShowPortrait(DialogueDefinition.Line line, string speaker, Color color, bool bark)
+        {
+            var prefab = line != null && line.portrait != null ? line.portrait : SpeakerPortraits.Find(speaker);
+            var slot = PortraitStage.Get(prefab);
+            var box = bark ? barkPortraitBox : portraitBox;
+            box.gameObject.SetActive(slot != null);
+            if (slot != null)
+            {
+                slot.Touch();
+                (bark ? barkPortraitImg : portraitImg).texture = slot.Texture;
+                (bark ? barkPortraitBg : portraitBg).color = Color.Lerp(new Color(0.12f, 0.1f, 0.09f), color, 0.35f);
+            }
+            float left = slot != null ? (bark ? 96f : PortraitW + 22f) : (bark ? 26f : 40f);
+            if (bark)
+            {
+                var r = barkText.rectTransform;
+                r.offsetMin = new Vector2(left, r.offsetMin.y);
+            }
+            else
+            {
+                foreach (var t in new[] { speakerText.rectTransform, bodyText.rectTransform, skipText.rectTransform })
+                    t.offsetMin = new Vector2(left, t.offsetMin.y);
+            }
+            return slot;
         }
 
         // Письмо на пергаменте (Resources/UI/Parchment): затемнение, лист по центру, текст тёмными чернилами.
@@ -292,11 +343,13 @@ namespace DungeonJam
                 speakerText.color = line.color;
                 LineShown?.Invoke(line.speaker);
                 accent.color = line.color;
+                var face = ShowPortrait(line, line.speaker, line.color, false);
                 nextHint.enabled = false;
                 float shown = 0f;
                 int lastBlip = 0;
                 while (shown < full.Length)
                 {
+                    if (face != null) { face.Touch(); face.Talk = 1f; }
                     if (UpdateSkip()) { skipped = true; break; }
                     shown += Time.unscaledDeltaTime * charsPerSecond;
                     if (Time.unscaledTime > guard && AdvancePressed()) shown = full.Length;
@@ -315,6 +368,7 @@ namespace DungeonJam
                 guard = Mathf.Max(guard, Time.unscaledTime + 0.15f);
                 while (true)
                 {
+                    if (face != null) { face.Touch(); face.Talk = 0f; }
                     if (UpdateSkip()) { skipped = true; break; }
                     nextHint.color = new Color(1f, 0.85f, 0.5f, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 6f));
                     if (Time.unscaledTime > guard && AdvancePressed()) break;
@@ -357,7 +411,7 @@ namespace DungeonJam
         private bool UpdateSkip()
         {
             skipHeld = SkipHeld() ? skipHeld + Time.unscaledDeltaTime : 0f;
-            skipFill.rectTransform.sizeDelta = new Vector2(1240f * Mathf.Clamp01(skipHeld / skipHoldTime), 3f);
+            skipFill.rectTransform.sizeDelta = new Vector2((PanelW - 20f) * Mathf.Clamp01(skipHeld / skipHoldTime), 3f);
             return skipHeld >= skipHoldTime;
         }
 
@@ -376,7 +430,7 @@ namespace DungeonJam
             {
                 var b = barks.Dequeue();
                 barkPanel.SetActive(true);
-                barkAccent.color = b.color;
+                var face = ShowPortrait(null, b.speaker, b.color, true);
                 LineShown?.Invoke(b.speaker);
                 string head = $"<color=#{ColorUtility.ToHtmlStringRGB(b.color)}><b>{b.speaker}:</b></color>  ";
                 GameFont.Fit(barkText, head + b.text, barkMax, 14);
@@ -384,6 +438,7 @@ namespace DungeonJam
                 int lastBlip = 0;
                 while (shown < b.text.Length)
                 {
+                    if (face != null) { face.Touch(); face.Talk = 1f; }
                     shown += Time.unscaledDeltaTime * charsPerSecond * 1.4f;
                     int n = Mathf.Min(b.text.Length, Mathf.FloorToInt(shown));
                     barkText.text = head + b.text.Substring(0, n);
@@ -398,6 +453,7 @@ namespace DungeonJam
                 float t = 0f;
                 while (t < b.seconds)
                 {
+                    if (face != null) { face.Touch(); face.Talk = 0f; }
                     t += Time.unscaledDeltaTime;
                     yield return null;
                 }

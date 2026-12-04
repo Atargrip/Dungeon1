@@ -19,7 +19,8 @@ MonoBehaviour:
   modelPrefab: {fileID: 6998083411329423044, guid: 39e7221e990664e4bb1829867d694330, type: 3}
   rarity: 1
   price: 140
-  portrait: {fileID: 0}
+  portrait: {fileID: 21300000, guid: 0bb92fc79ae324d4baac82da303dba01, type: 3}
+  fullArt: {fileID: 21300000, guid: 93c0c77ac61d7de49891800ddc206710, type: 3}
   tagline: "\u041B\u0435\u0447\u0438\u0442 \u0441\u0430\u043C\u043E\u0433\u043E \u0440\u0430\u043D\u0435\u043D\u043E\u0433\u043E
     \u0441\u043E\u044E\u0437\u043D\u0438\u043A\u0430, \u0436\u0436\u0451\u0442 \u0432\u0440\u0430\u0433\u043E\u0432
     \u0441\u0432\u0435\u0442\u043E\u043C."

@@ -19,6 +19,12 @@ namespace DungeonJam
         /// <summary>Поза лазания по лестнице, 0..1 (руки тянутся вверх, ноги шагают по перекладинам).</summary>
         public float Climb { get; set; }
 
+        [Tooltip("Анимировать по реальному времени (портреты в диалогах, когда игра на паузе)")]
+        public bool unscaledTime;
+        /// <summary>0..1 — персонаж говорит: кивает головой, жестикулирует (портрет в диалоге).</summary>
+        public float Talk { get; set; }
+        private float talkK;
+
         private Transform hips, torso, head, armL, armR, legL, legR, cape;
         private Quaternion rArmL, rArmR, rLegL, rLegR, rTorso, rHead, rCape;
         private Vector3 hipsPos;
@@ -73,7 +79,7 @@ namespace DungeonJam
 
         private void LateUpdate()
         {
-            float dt = Time.deltaTime;
+            float dt = unscaledTime ? Mathf.Min(Time.unscaledDeltaTime, 0.1f) : Time.deltaTime;
             if (dt <= 0f) return;
             time += dt;
 
@@ -167,12 +173,24 @@ namespace DungeonJam
             }
 
             float breathe = Mathf.Sin(time * 2.2f) * idle;
+
+            // Речь: кивки головой и жест свободной рукой.
+            talkK = Mathf.MoveTowards(talkK, Mathf.Clamp01(Talk), dt * 4f);
+            float headNod = 0f, headTurn = 0f;
+            if (talkK > 0f)
+            {
+                headNod = (Mathf.Sin(time * 9.3f) * 4f + Mathf.Sin(time * 5.1f) * 3f) * talkK;
+                headTurn = Mathf.Sin(time * 1.9f) * 6f * talkK;
+                armLX += (-22f + Mathf.Sin(time * 3.7f) * 10f) * talkK;
+                armLZ += 6f * talkK;
+                torsoY += Mathf.Sin(time * 1.3f) * 4f * talkK;
+            }
             if (legL) legL.localRotation = rLegL * Quaternion.Euler(Climb > 0f ? Mathf.Min(0f, -legSw) - 10f : sw, 0f, 0f);
             if (legR) legR.localRotation = rLegR * Quaternion.Euler(Climb > 0f ? Mathf.Min(0f, legSw) - 10f : -sw, 0f, 0f);
             if (armL) armL.localRotation = rArmL * Quaternion.Euler(armLX + breathe * 2f, armLY, armLZ + 3f * idle);
             if (armR) armR.localRotation = rArmR * Quaternion.Euler(armRX + breathe * 2f, armRY, armRZ - 3f * idle);
             if (torso) torso.localRotation = rTorso * Quaternion.Euler(torsoX + 4f * move, torsoY, Mathf.Sin(phase) * 2.5f * move);
-            if (head) head.localRotation = rHead * Quaternion.Euler(-torsoX * 0.4f + breathe * 1.5f, -torsoY * 0.5f, 0f);
+            if (head) head.localRotation = rHead * Quaternion.Euler(-torsoX * 0.4f + breathe * 1.5f + headNod, -torsoY * 0.5f + headTurn, 0f);
             if (hips) hips.localPosition = hipsPos + Vector3.up * (Mathf.Abs(Mathf.Cos(phase)) * 0.06f * move + breathe * 0.012f);
             if (cape) cape.localRotation = rCape * Quaternion.Euler(8f + 32f * move + Mathf.Sin(time * 3.1f) * 3f + Mathf.Abs(sw) * 0.15f, 0f, Mathf.Sin(time * 1.7f) * 2f);
         }

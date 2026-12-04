@@ -36,6 +36,8 @@ namespace DungeonJam
             homeRot = transform.rotation;
             this.fallbackModel = fallbackModel;
             SpawnModel(def.modelPrefab != null ? def.modelPrefab : fallbackModel);
+            if (!string.IsNullOrEmpty(def.revealedName))
+                SpeakerPortraits.Register(def.revealedName, def.revealedModel != null ? def.revealedModel : def.modelPrefab != null ? def.modelPrefab : fallbackModel);
             var col = gameObject.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 0.9f, 0f);
             col.height = 1.8f;
@@ -61,6 +63,7 @@ namespace DungeonJam
             if (model != null) Destroy(model.gameObject);
             model = null;
             if (prefab == null) return;
+            if (Def != null) SpeakerPortraits.Register(Def.displayName, prefab);
             model = Instantiate(prefab, transform, false).transform;
             model.localPosition = Vector3.zero;
             model.localRotation = Quaternion.identity;

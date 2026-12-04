@@ -79,6 +79,7 @@ namespace DungeonJam
             if (auctioneerModel != null && lectern != null)
             {
                 auctioneer = CrowdMember.Spawn(auctioneerModel, lectern, null, transform);
+                SpeakerPortraits.Register(AuctioneerName, auctioneerModel);
                 auctioneer.name = "Auctioneer";
             }
             for (int i = 0; i < 8; i++)

@@ -45,11 +45,11 @@ namespace DungeonJam
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            var bg = HUD.Img("Hint", cgo.transform, new Color(0.03f, 0.03f, 0.05f, 0.85f));
+            var bg = UIStyle.Panel("Hint", cgo.transform, FrameKind.Bronze, 2f);
             panel = bg.gameObject;
-            HUD.Place(bg.rectTransform, new Vector2(0f, 0.62f), new Vector2(28f, 0f), new Vector2(600f, 132f), new Vector2(0f, 0.5f));
+            HUD.Place(bg.rectTransform, new Vector2(0f, 0.62f), new Vector2(28f, 0f), new Vector2(620f, 140f), new Vector2(0f, 0.5f));
             accent = HUD.Img("Accent", bg.rectTransform, new Color(1f, 0.75f, 0.3f));
-            HUD.Place(accent.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(6f, 132f), new Vector2(0f, 0.5f));
+            HUD.Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(9f, 0f), new Vector2(4f, 110f), new Vector2(0f, 0.5f));
             header = HUD.Txt("Header", bg.rectTransform, "", 17, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.35f));
             HUD.Stretch(header.rectTransform, 22f, 10f, 14f, 100f);
             body = HUD.Txt("Body", bg.rectTransform, "", 25, TextAnchor.UpperLeft, Color.white);
