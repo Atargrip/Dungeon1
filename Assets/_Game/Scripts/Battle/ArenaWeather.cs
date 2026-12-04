@@ -16,7 +16,11 @@ namespace DungeonJam
         /// <summary>Закат: оранжевое низкое солнце, длинные тени, светлячки.</summary>
         Sunset,
         /// <summary>Дождь: серое небо, струи, брызги, гром с молнией. В бою: прицел сбивается.</summary>
-        Rain
+        Rain,
+        /// <summary>Пещера: кристаллы звенят и светятся. В бою: снаряды Лучника, Мага и Барда рикошетят к ближайшему врагу.</summary>
+        CrystalResonance,
+        /// <summary>Пещера: сквозняк гонит пыль, факелы гаснут. В бою: снаряды сносит вбок.</summary>
+        UndergroundDraft
     }
 
     // Погода и атмосфера арены. Висит на корне префаба арены рядом с ArenaLayout.
@@ -29,6 +33,8 @@ namespace DungeonJam
         [Tooltip("Иногда вместо основной погоды выпадает одна из этих (закат, дождь...)")]
         public ArenaWeatherKind[] alternatives = new ArenaWeatherKind[0];
         [Range(0f, 1f)] public float alternativeChance = 0.4f;
+        [Tooltip("Погода по броску Флюгера: от худшей к лучшей. 1–7 — первая, 8–13 — средняя, 14–20 — последняя")]
+        public ArenaWeatherKind[] luckOrder = new ArenaWeatherKind[0];
         [Tooltip("Погода меняет правила боя (точность, видимость, ветер)")]
         public bool affectsCombat = true;
 
@@ -61,8 +67,20 @@ namespace DungeonJam
         private static bool Rules => Active != null && Active.affectsCombat;
 
         /// <summary>Снос снарядов ветром, м/с (мир).</summary>
-        public static Vector3 ProjectileDrift => Rules && Active.Current == ArenaWeatherKind.Snowstorm
+        public static Vector3 ProjectileDrift => Rules && (Active.Current == ArenaWeatherKind.Snowstorm || Active.Current == ArenaWeatherKind.UndergroundDraft)
             ? Active.Wind * Active.windSpeed * (0.6f + Active.gust * 1.6f) * 0.3f : Vector3.zero;
+
+        /// <summary>Кристальный резонанс: снаряды Лучника, Мага и Барда отскакивают к ближайшему врагу.</summary>
+        public static bool Resonance => Rules && Active.Current == ArenaWeatherKind.CrystalResonance;
+
+        /// <summary>Классы, чьи снаряды рикошетят в резонансе (имена ассетов ClassDefinition).</summary>
+        public static bool ResonatesWith(ClassDefinition c) => c != null && (c.name == "Archer" || c.name == "Mage" || c.name == "Bard");
+
+        /// <summary>
+        /// Следующий бой ждёт броска Флюгера: арена не строит погоду сама, её запускает <see cref="Begin"/>.
+        /// Ставит BattleManager перед сборкой арены.
+        /// </summary>
+        public static bool WaitForVane;
 
         /// <summary>Множитель разброса прицела ИИ.</summary>
         public static float AimErrorMul
@@ -103,6 +121,8 @@ namespace DungeonJam
                     case ArenaWeatherKind.Snowstorm: return rules ? "Метель: ветер сносит снаряды" : "Метель";
                     case ArenaWeatherKind.Rain: return rules ? "Дождь: прицел сбивается" : "Дождь";
                     case ArenaWeatherKind.Sunset: return "Закат";
+                    case ArenaWeatherKind.CrystalResonance: return rules ? "Кристальный резонанс: снаряды Лучника, Мага и Барда рикошетят" : "Кристальный резонанс";
+                    case ArenaWeatherKind.UndergroundDraft: return rules ? "Подземный сквозняк: снаряды сносит, факелы гаснут" : "Подземный сквозняк";
                     default: return "";
                 }
             }
@@ -127,20 +147,66 @@ namespace DungeonJam
         private MaterialPropertyBlock mpb;
         private Vector3 rayDir = Vector3.down;
         private AudioSource bed;
+        private AudioLowPassFilter bedFilter;
         private float bedVolume, bedFade;
 
         private Vector3 Wind => windDirection.sqrMagnitude > 0.001f ? windDirection.normalized : Vector3.right;
 
+        private bool begun, waiting;
+        private readonly List<(Light l, float baseIntensity, float phase)> torches = new List<(Light, float, float)>();
+
         private void Awake()
         {
             Current = kind;
-            if (alternatives != null && alternatives.Length > 0 && Random.value < alternativeChance)
+            waiting = WaitForVane && Application.isPlaying;
+            if (!waiting && alternatives != null && alternatives.Length > 0 && Random.value < alternativeChance)
                 Current = alternatives[Random.Range(0, alternatives.Length)];
             if (Application.isPlaying) Active = this;
         }
 
+        /// <summary>Погоды по удаче (от худшей к лучшей); пусто — основная и альтернативы.</summary>
+        public ArenaWeatherKind[] LuckOrder
+        {
+            get
+            {
+                if (luckOrder != null && luckOrder.Length > 0) return luckOrder;
+                var list = new List<ArenaWeatherKind>();
+                if (alternatives != null) list.AddRange(alternatives);
+                list.Insert(list.Count / 2, kind);
+                return list.ToArray();
+            }
+        }
+
+        /// <summary>Погода по броску Флюгера: 1–7 — худшая, 8–13 — средняя, 14–20 — лучшая.</summary>
+        public ArenaWeatherKind ForRoll(int roll)
+        {
+            var order = LuckOrder;
+            if (order.Length == 0) return kind;
+            int i;
+            if (order.Length == 3) i = roll <= 7 ? 0 : roll <= 13 ? 1 : 2;
+            else i = Mathf.Clamp((Mathf.Clamp(roll, 1, 20) - 1) * order.Length / 20, 0, order.Length - 1);
+            return order[i];
+        }
+
+        /// <summary>Запустить погоду, выпавшую на Флюгере.</summary>
+        public void Begin(ArenaWeatherKind weather)
+        {
+            if (begun) return;
+            Current = weather;
+            waiting = false;
+            BeginInternal();
+        }
+
         private void Start()
         {
+            if (waiting) return; // ждём броска Флюгера
+            BeginInternal();
+        }
+
+        private void BeginInternal()
+        {
+            if (begun) return;
+            begun = true;
             var layout = GetComponent<ArenaLayout>();
             area = layout.WorldCameraBounds;
             area.Expand(new Vector3(10f, 0f, 8f));
@@ -155,6 +221,8 @@ namespace DungeonJam
                 case ArenaWeatherKind.CaveDust: BuildCave(); break;
                 case ArenaWeatherKind.Snowstorm: BuildSnow(); break;
                 case ArenaWeatherKind.Rain: BuildRain(); break;
+                case ArenaWeatherKind.CrystalResonance: BuildCave(); BuildResonance(); break;
+                case ArenaWeatherKind.UndergroundDraft: BuildCave(); BuildDraft(); break;
             }
             if (Current != ArenaWeatherKind.None && Application.isPlaying)
             {
@@ -199,6 +267,15 @@ namespace DungeonJam
                         fc = new Color(0.42f, 0.47f, 0.52f); fs = 24f; fe = 80f;
                         sc = new Color(0.62f, 0.68f, 0.78f); si = 0.55f; se = new Vector3(62f, -30f, 0f); sh = 0.35f;
                         ambient = new Color(0.36f, 0.4f, 0.45f);
+                        break;
+                    case ArenaWeatherKind.CrystalResonance:
+                        fc = new Color(0.08f, 0.05f, 0.14f);
+                        sc = new Color(0.7f, 0.55f, 1f); si = 0.6f;
+                        ambient = new Color(0.3f, 0.24f, 0.46f);
+                        break;
+                    case ArenaWeatherKind.UndergroundDraft:
+                        fc = new Color(0.03f, 0.04f, 0.045f); fs = 22f; fe = 80f;
+                        si = 0.3f; sh = 0.7f;
                         break;
                     case ArenaWeatherKind.Sunny:
                         fog = false;
@@ -363,6 +440,70 @@ namespace DungeonJam
             nextDrip = Time.time + 1f;
         }
 
+        /// <summary>Резонанс: кристаллы мерцают, в воздухе — сиреневые искры и блики.</summary>
+        private void BuildResonance()
+        {
+            var motes = System("ResonanceMotes", pixelAdd, 160);
+            Box(motes, new Vector3(area.center.x, floorY + 2f, area.center.z), new Vector3(area.size.x, 4f, area.size.z));
+            Main(motes, 4f, 7f, 0.05f, 0.11f, new Color(1.6f, 0.9f, 2.6f, 0.9f));
+            Rate(motes, 26f);
+            Noise(motes, 0.5f, 0.5f);
+            FadeInOut(motes);
+            Prewarm(motes, 6f);
+            if (glint != null)
+            {
+                var sparkle = System("ResonanceGlints", glint, 50);
+                Box(sparkle, new Vector3(area.center.x, floorY + 1.2f, area.center.z), new Vector3(area.size.x, 2.4f, area.size.z));
+                Main(sparkle, 0.6f, 1.2f, 0.25f, 0.5f, new Color(1.4f, 1f, 2.4f, 1f));
+                Rate(sparkle, 10f);
+                FadeInOut(sparkle);
+                sparkle.Play();
+            }
+            CollectTorches(1.15f);
+        }
+
+        /// <summary>Сквозняк: пыль летит по ветру, факелы гаснут и вспыхивают.</summary>
+        private void BuildDraft()
+        {
+            var gusts = System("DraftDust", pixelAlpha, 300);
+            Box(gusts, new Vector3(area.center.x, floorY + 1.5f, area.center.z), new Vector3(area.size.x, 3f, area.size.z));
+            Main(gusts, 3f, 5f, 0.04f, 0.09f, new Color(0.75f, 0.72f, 0.65f, 0.6f));
+            Rate(gusts, 50f);
+            FadeInOut(gusts);
+            windDriven.Add(gusts);
+            Prewarm(gusts, 5f);
+            if (windSpeed < 3f) windSpeed = 3f;
+            CollectTorches(0.35f);
+        }
+
+        /// <summary>Огни арены (факелы, кристаллы): сквозняк их гасит, резонанс разжигает.</summary>
+        private void CollectTorches(float mul)
+        {
+            torchMul = mul;
+            foreach (var l in GetComponentsInChildren<Light>(true))
+            {
+                if (l == null || l.type == LightType.Directional) continue;
+                torches.Add((l, l.intensity, Random.value * 10f));
+            }
+        }
+
+        private float torchMul = 1f;
+
+        private void UpdateTorches()
+        {
+            if (torches.Count == 0) return;
+            float t = Time.time;
+            bool draft = Current == ArenaWeatherKind.UndergroundDraft;
+            foreach (var (l, b, ph) in torches)
+            {
+                if (l == null) continue;
+                float k = draft
+                    ? torchMul * (0.4f + 1.2f * Mathf.PerlinNoise(t * 3f, ph)) * (0.3f + gust)
+                    : torchMul * (0.85f + 0.3f * Mathf.Sin(t * 2.5f + ph));
+                l.intensity = b * Mathf.Max(0.05f, k);
+            }
+        }
+
         private void BuildSnow()
         {
             Vector3 wind = Wind;
@@ -470,6 +611,8 @@ namespace DungeonJam
         // ================================================================== каждый кадр
         private void Update()
         {
+            if (!begun) return;
+            UpdateTorches();
             float t = Time.time;
             var cam = Camera.main;
             foreach (var (r, phase) in rays)
@@ -487,6 +630,17 @@ namespace DungeonJam
                 r.SetPropertyBlock(mpb);
             }
 
+            if (Current == ArenaWeatherKind.UndergroundDraft)
+            {
+                // Сквозняк: те же порывы, без снега с елей.
+                if (t >= nextGust)
+                {
+                    gustTarget = gustTarget > 0.5f ? Random.Range(0f, 0.25f) : Random.Range(0.7f, 1f);
+                    nextGust = t + gustInterval * (gustTarget > 0.5f ? Random.Range(0.3f, 0.6f) : Random.Range(0.6f, 1.4f));
+                }
+                gust = Mathf.MoveTowards(gust, gustTarget, Time.deltaTime * (gustTarget > gust ? 0.9f : 0.4f));
+                ApplyWind();
+            }
             if (Current == ArenaWeatherKind.Snowstorm)
             {
                 // Порывы: сила ветра то нарастает, то стихает.
@@ -596,7 +750,9 @@ namespace DungeonJam
             {
                 case ArenaWeatherKind.Sunny:
                 case ArenaWeatherKind.Sunset: id = SoundId.AmbMeadow; break;
-                case ArenaWeatherKind.CaveDust: id = SoundId.AmbCave; break;
+                case ArenaWeatherKind.CaveDust:
+                case ArenaWeatherKind.CrystalResonance:
+                case ArenaWeatherKind.UndergroundDraft: id = SoundId.AmbCave; break;
                 case ArenaWeatherKind.Snowstorm: id = SoundId.AmbWind; break;
                 case ArenaWeatherKind.Rain: id = SoundId.AmbRain; break;
                 default: return;
@@ -610,6 +766,13 @@ namespace DungeonJam
             bed.playOnAwake = false;
             bed.volume = 0f;
             bed.time = Random.Range(0f, clip.length * 0.9f);
+            if (id == SoundId.AmbWind)
+            {
+                // Порыв «открывает» фильтр: в затишье ветер глухой, на пике — светлее, но без шипения.
+                bedFilter = gameObject.AddComponent<AudioLowPassFilter>();
+                bedFilter.cutoffFrequency = 900f;
+                bedFilter.lowpassResonanceQ = 1f;
+            }
             bed.Play();
         }
 
@@ -620,8 +783,9 @@ namespace DungeonJam
             float v = bedVolume * AudioManager.MasterVolume * AudioManager.SfxVolume * bedFade;
             if (Current == ArenaWeatherKind.Snowstorm)
             {
-                v *= 0.55f + gust * 0.6f;
-                bed.pitch = 0.9f + gust * 0.25f;
+                v *= 0.5f * (0.45f + gust * 0.55f);
+                bed.pitch = 0.95f + gust * 0.1f;
+                if (bedFilter != null) bedFilter.cutoffFrequency = Mathf.Lerp(700f, 2200f, gust);
             }
             if (Current == ArenaWeatherKind.Sunset) v *= 0.6f;
             bed.volume = v;
@@ -724,6 +888,8 @@ namespace DungeonJam
                     if (audible) AudioManager.PlayAt(SoundId.Splash, p, 0.45f, Random.Range(0.9f, 1.2f));
                     break;
                 case ArenaWeatherKind.CaveDust:
+                case ArenaWeatherKind.CrystalResonance:
+                case ArenaWeatherKind.UndergroundDraft:
                     Puff(p, new Color(0.55f, 0.55f, 0.5f, 0.3f), 2);
                     if (audible) AudioManager.PlayAt(SoundId.Footstep, p, 0.6f, 0.9f);
                     break;

@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace DungeonJam
 {
-    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition }
+    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition, Journal, Auction, Incubator, Map }
 
     // Центр игры: мир (деревня, луг, лес), ГГ, колода карт, сумка зелий, золото, побеждённые NPC, сохранение.
     // Бой целиком ведёт BattleManager на этом же объекте; State == Playing означает «идёт бой на доске».
@@ -31,6 +31,8 @@ namespace DungeonJam
         public ClassDefinition[] starterCards;
         [Tooltip("Класс ГГ в мире (модель, скорость ходьбы); не сражается")]
         public ClassDefinition heroClass;
+        [Tooltip("Все питомцы в игре (вылупляются из яиц)")]
+        public PetDefinition[] pets;
         public Light mainLight;
 
         [Header("Мир")]
@@ -53,6 +55,18 @@ namespace DungeonJam
         public GameState State { get; private set; } = GameState.Transition;
         public int Gold { get; private set; }
         public readonly List<HeroCard> Deck = new List<HeroCard>();
+        /// <summary>Питомцы игрока (по одному каждого вида).</summary>
+        public readonly List<PetInstance> Pets = new List<PetInstance>();
+        /// <summary>Питомец, которого берём в бой (petId; пусто — без питомца).</summary>
+        public string ActivePetId { get; set; }
+        /// <summary>Яйца в инкубаторе (не больше EggInfo.IncubatorSlots).</summary>
+        public readonly List<EggInstance> Eggs = new List<EggInstance>();
+        /// <summary>На аукционе выставлен лот (яйцо редкости AuctionLot). Новый лот — после победы.</summary>
+        public bool AuctionHasLot { get; set; } = true;
+        public Rarity AuctionLot { get; set; } = Rarity.Common;
+        public int AuctionCooldown { get; set; }
+        public int EggsBought { get; set; }
+        public int EggsHatched { get; set; }
         public readonly Inventory.Slot[] Bag = Inventory.NewSlots();
         public readonly HashSet<string> Defeated = new HashSet<string>();
         /// <summary>Открытые сундуки на карте мира (id сундука).</summary>
@@ -62,6 +76,10 @@ namespace DungeonJam
         public PlayerController Hero { get; private set; }
         public PlayerInputSource HeroInput { get; private set; }
         public int Region { get; private set; } = -1;
+        /// <summary>Открытые на карте мира регионы (бит на регион, деревня — всегда).</summary>
+        public int RevealedRegions { get; private set; } = 1;
+        public bool IsRevealed(int region) => region >= 0 && (RevealedRegions & (1 << region)) != 0;
+        public event System.Action<int> RegionRevealed;
         public bool IntroDone { get; set; }
         public bool IsNewGame { get; private set; }
         public Vector3 FallbackFocus => focusOverride ?? (Hero != null ? Hero.transform.position : Vector3.zero);
@@ -70,6 +88,8 @@ namespace DungeonJam
         public event System.Action StateChanged;
         public event System.Action<string> Message;
         public event System.Action DeckChanged;
+        public event System.Action PetsChanged;
+        public event System.Action EggsChanged;
         public event System.Action<int> RegionChanged;
 
         private Vector3? focusOverride;
@@ -100,6 +120,14 @@ namespace DungeonJam
             return null;
         }
 
+        public static PetDefinition FindPet(string id)
+        {
+            var gm = Instance != null ? Instance : lookup;
+            if (gm == null || gm.pets == null || string.IsNullOrEmpty(id)) return null;
+            foreach (var p in gm.pets) if (p != null && p.name == id) return p;
+            return null;
+        }
+
         private void Start()
         {
             if (theme == null || world == null || heroClass == null)
@@ -120,7 +148,8 @@ namespace DungeonJam
 
             // Позиция из сохранения — только если оно сделано на этой же карте.
             string scene = SceneManager.GetActiveScene().name;
-            bool samePlace = data != null && data.hasPosition && (string.IsNullOrEmpty(data.scene) ? scene == "World" : data.scene == scene);
+            bool samePlace = data != null && data.hasPosition && (string.IsNullOrEmpty(data.scene) ? scene == "World" : data.scene == scene)
+                && data.mapLayout == world.LayoutVersion; // карту перестроили — старая точка может оказаться в пустоте
             Vector3 start = samePlace ? data.position : world.HeroStart;
             SpawnHero(start);
             world.OnHeroSpawned(Hero);
@@ -139,7 +168,16 @@ namespace DungeonJam
             if (startPotions != null) foreach (var p in startPotions) AddToBag(p);
             Defeated.Clear();
             OpenedChests.Clear();
+            Pets.Clear();
+            ActivePetId = "";
+            Eggs.Clear();
+            AuctionHasLot = true;
+            AuctionLot = Rarity.Common;
+            AuctionCooldown = 0;
+            EggsBought = EggsHatched = 0;
             IntroDone = false;
+            RevealedRegions = 1;
+            if (QuestManager.Instance != null) QuestManager.Instance.ResetAll();
         }
 
         private void SpawnHero(Vector3 pos)
@@ -181,6 +219,8 @@ namespace DungeonJam
             {
                 case GameState.Overworld: UpdateOverworld(); break;
                 case GameState.Deck: UpdateDeck(); break;
+                case GameState.Journal: UpdateJournal(); break;
+                case GameState.Map: UpdateMap(); break;
             }
         }
 
@@ -197,7 +237,67 @@ namespace DungeonJam
             {
                 deckCursor = 0;
                 SetState(GameState.Deck);
+                QuestManager.NotifyAction("deck");
                 AudioManager.Play(SoundId.UiConfirm);
+            }
+            else if (HeroInput != null && HeroInput.JournalPressed && !DialogueUIBusy && QuestManager.Instance != null)
+            {
+                SetState(GameState.Journal);
+                QuestManager.NotifyAction("journal");
+                AudioManager.Play(SoundId.UiConfirm);
+            }
+            else if (HeroInput != null && HeroInput.MapPressed && !DialogueUIBusy && WorldMapUI.Instance != null)
+            {
+                SetState(GameState.Map);
+                QuestManager.NotifyAction("map");
+                AudioManager.Play(SoundId.UiConfirm);
+            }
+        }
+
+        // ---------------- Карта мира ----------------
+        private void UpdateMap()
+        {
+            var input = HeroInput;
+            if (input == null) { SetState(GameState.Overworld); return; }
+            if (input.MapPressed || input.BackPressed || input.TogglePressed)
+            {
+                AudioManager.Play(SoundId.UiBack);
+                SetState(GameState.Overworld);
+            }
+        }
+
+        /// <summary>Открыть регион на карте мира (вход в него или победы в нём).</summary>
+        public void RevealRegion(int region, bool announce)
+        {
+            if (region < 0 || region > 30 || IsRevealed(region)) return;
+            RevealedRegions |= 1 << region;
+            if (announce)
+            {
+                string n = regionNames != null && region < regionNames.Length ? regionNames[region] : "";
+                ShowMessage($"Открыт регион на карте: {n}");
+                AudioManager.Play(SoundId.Perk, 0.6f, 1.15f);
+            }
+            RegionRevealed?.Invoke(region);
+        }
+
+        // Старые сохранения: регионы, где уже есть победы или стражи позади, считаются открытыми.
+        private void RevealFromProgress()
+        {
+            RevealedRegions |= 1;
+            if (trainers == null) return;
+            foreach (var t in trainers)
+                if (t != null && IsDefeated(t)) RevealedRegions |= 1 << t.region;
+        }
+
+        // ---------------- Журнал заданий ----------------
+        private void UpdateJournal()
+        {
+            var input = HeroInput;
+            if (input == null) { SetState(GameState.Overworld); return; }
+            if (input.JournalPressed || input.BackPressed || input.TogglePressed)
+            {
+                AudioManager.Play(SoundId.UiBack);
+                SetState(GameState.Overworld);
             }
         }
 
@@ -215,6 +315,7 @@ namespace DungeonJam
             if (changed)
             {
                 if (!force && regionNames != null && r < regionNames.Length) Message?.Invoke(regionNames[r]);
+                if (r >= 0 && !IsRevealed(r) && !InAttic) RevealRegion(r, !force);
                 RegionChanged?.Invoke(r);
             }
         }
@@ -250,6 +351,111 @@ namespace DungeonJam
         {
             foreach (var card in Deck) if (card.Class == c) return true;
             return false;
+        }
+
+        public PetInstance GetPet(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (var p in Pets) if (p.petId == id) return p;
+            return null;
+        }
+
+        public PetInstance ActivePet => GetPet(ActivePetId);
+
+        /// <summary>Новый питомец. Если такой уже есть — дубль превращается в опыт ему. Возвращает true, если питомец новый.</summary>
+        public bool AddPet(PetDefinition def, out PetInstance pet, out int levels)
+        {
+            levels = 0;
+            pet = def != null ? GetPet(def.name) : null;
+            if (def == null) return false;
+            if (pet != null)
+            {
+                levels = pet.AddXp(PetInstance.DuplicateXp(def));
+                PetsChanged?.Invoke();
+                return false;
+            }
+            pet = PetInstance.Create(def);
+            Pets.Add(pet);
+            if (string.IsNullOrEmpty(ActivePetId)) ActivePetId = def.name;
+            PetsChanged?.Invoke();
+            return true;
+        }
+
+        // ---------------- Яйца, инкубатор, аукцион ----------------
+        public bool IncubatorFull => Eggs.Count >= EggInfo.IncubatorSlots;
+
+        /// <summary>Купленное на аукционе яйцо — в инкубатор.</summary>
+        public void AddEgg(Rarity r)
+        {
+            Eggs.Add(EggInstance.Create(r));
+            EggsBought++;
+            EggsChanged?.Invoke();
+            if (QuestManager.Instance != null) QuestManager.Instance.Notify();
+        }
+
+        /// <summary>Лот ушёл (купили мы или бот): следующий появится после победы.</summary>
+        public void CloseAuctionLot()
+        {
+            AuctionHasLot = false;
+            AuctionCooldown = 1;
+        }
+
+        /// <summary>Новый лот: чем больше регионов пройдено, тем чаще редкие и легендарные яйца.</summary>
+        public void RollAuctionLot()
+        {
+            int cleared = 0;
+            for (int i = 0; i < 4; i++) if (IsRegionCleared(i)) cleared++;
+            float legendary = 0.04f + 0.03f * cleared, rare = 0.22f + 0.06f * cleared;
+            float r = Random.value;
+            AuctionLot = r < legendary ? Rarity.Legendary : r < legendary + rare ? Rarity.Rare : Rarity.Common;
+            AuctionHasLot = true;
+            AuctionCooldown = 0;
+        }
+
+        /// <summary>Победа в партии: яйца зреют, на аукционе может появиться новый лот.</summary>
+        public void OnBattleWon()
+        {
+            bool ready = false;
+            foreach (var e in Eggs)
+            {
+                if (e.Ready) continue;
+                e.winsLeft--;
+                if (e.Ready) ready = true;
+            }
+            string msg = "";
+            if (!AuctionHasLot && --AuctionCooldown <= 0)
+            {
+                RollAuctionLot();
+                msg = $"На аукционе новый лот: {EggInfo.Name(AuctionLot).ToLower()}!";
+            }
+            if (ready) msg = (msg.Length > 0 ? msg + "\n" : "") + "Яйцо в инкубаторе готово вылупиться!";
+            if (msg.Length > 0) ShowMessage(msg);
+            EggsChanged?.Invoke();
+        }
+
+        /// <summary>Ускорить яйцо золотом: минус одна победа.</summary>
+        public bool SpeedUpEgg(EggInstance e)
+        {
+            if (e == null || e.Ready || !TrySpendGold(EggInfo.SpeedCost(e.rarity))) return false;
+            e.winsLeft--;
+            EggsChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>Вылупить готовое яйцо: случайный питомец его редкости (дубль — опыт).</summary>
+        public PetDefinition HatchEgg(EggInstance e, out bool fresh, out PetInstance pet, out int levels)
+        {
+            fresh = false; pet = null; levels = 0;
+            if (e == null || !e.Ready) return null;
+            var pool = EggInfo.Pool(this, e.rarity);
+            if (pool.Count == 0) return null;
+            var def = pool[Random.Range(0, pool.Count)];
+            Eggs.Remove(e);
+            EggsHatched++;
+            fresh = AddPet(def, out pet, out levels);
+            EggsChanged?.Invoke();
+            if (QuestManager.Instance != null) QuestManager.Instance.Notify();
+            return def;
         }
 
         public void AddCard(HeroCard card)
@@ -295,6 +501,7 @@ namespace DungeonJam
             if (t == null) return;
             Defeated.Add(t.name);
             if (world != null) world.RefreshGates(this);
+            if (QuestManager.Instance != null) QuestManager.Instance.Notify();
             Save();
         }
 
@@ -412,17 +619,29 @@ namespace DungeonJam
         // ---------------- Сохранение ----------------
         public void Save()
         {
-            var d = new SaveData { gold = Gold, introDone = IntroDone, scene = SceneManager.GetActiveScene().name };
+            var d = new SaveData { gold = Gold, introDone = IntroDone, scene = SceneManager.GetActiveScene().name, mapLayout = world != null ? world.LayoutVersion : 0 };
             foreach (var c in Deck) d.deck.Add(c);
+            foreach (var p in Pets) d.pets.Add(p);
+            d.activePet = ActivePetId ?? "";
+            foreach (var e in Eggs) d.eggs.Add(e);
+            d.auctionNoLot = !AuctionHasLot;
+            d.auctionLot = (int)AuctionLot;
+            d.auctionCooldown = AuctionCooldown;
+            d.eggsBought = EggsBought;
+            d.eggsHatched = EggsHatched;
             foreach (var s in Bag) d.bag.Add(new SaveData.BagSlot { item = s.item != null ? s.item.name : "", count = s.count });
             d.defeated.AddRange(Defeated);
             d.openedChests.AddRange(OpenedChests);
-            if (Hero != null && Hero.gameObject.activeSelf)
+            d.revealedRegions = RevealedRegions;
+            if (QuestManager.Instance != null) QuestManager.Instance.Export(d);
+            // На чердаке (пролог/эпилог) позицию не сохраняем — загрузка вернёт ГГ на карту.
+            bool inAttic = InAttic;
+            if (Hero != null && Hero.gameObject.activeSelf && !inAttic)
             {
                 d.hasPosition = true;
                 d.position = Hero.transform.position;
             }
-            else if (Hero != null)
+            else if (Hero != null && !inAttic)
             {
                 d.hasPosition = true;
                 d.position = Hero.transform.position;
@@ -448,8 +667,25 @@ namespace DungeonJam
             Defeated.Clear();
             foreach (var n in d.defeated) Defeated.Add(n);
             OpenedChests.Clear();
+            Pets.Clear();
+            if (d.pets != null) foreach (var p in d.pets) if (p != null && FindPet(p.petId) != null && GetPet(p.petId) == null) Pets.Add(p);
+            ActivePetId = GetPet(d.activePet) != null ? d.activePet : "";
+            Eggs.Clear();
+            if (d.eggs != null) foreach (var e in d.eggs) if (e != null && Eggs.Count < EggInfo.IncubatorSlots) Eggs.Add(e);
+            AuctionHasLot = !d.auctionNoLot;
+            AuctionLot = (Rarity)Mathf.Clamp(d.auctionLot, 0, 3);
+            AuctionCooldown = d.auctionCooldown;
+            EggsBought = d.eggsBought;
+            EggsHatched = d.eggsHatched;
             if (d.openedChests != null) foreach (var c in d.openedChests) OpenedChests.Add(c);
+            if (QuestManager.Instance != null) QuestManager.Instance.Import(d);
+            RevealedRegions = d.revealedRegions | 1;
+            RevealFromProgress();
         }
+
+        /// <summary>ГГ на чердаке (пролог/эпилог), а не на карте.</summary>
+        public bool InAttic => AtticScene.Instance != null && Hero != null
+                               && Vector3.Distance(Hero.transform.position, AtticScene.Instance.transform.position) < 60f;
 
         private ItemDefinition FindItem(string id)
         {

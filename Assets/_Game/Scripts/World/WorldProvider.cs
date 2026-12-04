@@ -20,6 +20,9 @@ namespace DungeonJam
         /// <summary>Мир сам меняет свет и туман по регионам — GameManager не применяет regionAtmosphere.</summary>
         public virtual bool HandlesAtmosphere => false;
 
+        /// <summary>Версия раскладки карты: если в сохранении другая, позиция ГГ не восстанавливается.</summary>
+        public virtual int LayoutVersion => 0;
+
         /// <summary>ГГ появился в мире (цели камеры, атмосферы, среза крыш).</summary>
         public virtual void OnHeroSpawned(PlayerController hero) { }
 

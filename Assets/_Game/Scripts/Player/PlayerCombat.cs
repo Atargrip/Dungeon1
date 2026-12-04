@@ -32,6 +32,37 @@ namespace DungeonJam
             // Первое умение — не сразу: у всех героев небольшая задержка в начале боя.
             abilityCooldownTotal = def.abilityCooldown;
             abilityTimer = def.abilityCooldown * 0.4f;
+            if (owner.Input != null && owner.Input.IsHuman && GetComponent<AimIndicator>() == null) gameObject.AddComponent<AimIndicator>();
+        }
+
+        // Довод прицела на геймпаде: враг в конусе ±AssistAngle и в пределах AssistRange — выстрел летит в него.
+        public const float AssistAngle = 8f;
+        public const float AssistRange = 20f;
+
+        /// <summary>Куда полетит выстрел: взгляд героя, на геймпаде — с лёгким доводом на ближайшего к линии врага.</summary>
+        public Vector3 AimDirection(out Health assisted)
+        {
+            assisted = null;
+            Vector3 f = pc != null ? pc.Facing : transform.forward;
+            if (pc == null || pc.Input == null || !pc.Input.IsHuman || !pc.Input.UsingGamepad) return f;
+            float bestAngle = AssistAngle;
+            Vector3 best = f;
+            foreach (var h in Health.All)
+            {
+                if (h == null || h.IsDead || !h.Targetable || h.team == MyTeam) continue;
+                Vector3 d = h.transform.position - transform.position;
+                d.y = 0f;
+                float dist = d.magnitude;
+                if (dist < 0.5f || dist > AssistRange) continue;
+                float a = Vector3.Angle(f, d);
+                if (a < bestAngle)
+                {
+                    bestAngle = a;
+                    best = d / dist;
+                    assisted = h;
+                }
+            }
+            return best;
         }
 
         private void Update()
@@ -96,12 +127,14 @@ namespace DungeonJam
                 case AttackStyle.MeleeArc:
                     CombatUtil.AreaDamage(transform.position, stats.Range, Dmg, MyTeam, gameObject, f, stats.Arc,
                         0f, 0.6f, stats);
-                    VFX.Slash(transform.position + Vector3.up * 0.9f, f, stats.Range, def.abilityColor * 0.6f);
+                    VFX.Slash(transform.position + Vector3.up * 0.9f, f, stats.Range, def.abilityColor * 0.6f, stats.Arc);
                     AudioManager.PlayAt(SoundId.Swing, transform.position, pc.Input.IsHuman ? 1f : 0.7f);
                     swingCount++;
                     if (stats.PerkStacks(PerkEffect.Shockwave) > 0 && swingCount % 3 == 0) FireShockwave(f);
                     break;
                 default:
+                    f = AimDirection(out _);
+                    if (pc.Input.IsHuman) QuestManager.NotifyAction("aim");
                     FireVolley(f, 1f);
                     AudioManager.PlayAt(stats.AttackStyle == AttackStyle.ExplosiveProjectile ? SoundId.Fireball : SoundId.Shoot,
                         transform.position, pc.Input.IsHuman ? 1f : 0.7f);
@@ -128,7 +161,20 @@ namespace DungeonJam
             var p = Instantiate(prefab, Origin + dir * 0.6f, Quaternion.LookRotation(dir));
             p.Launch(dir, stats.ProjectileSpeed, Dmg * damageMul, MyTeam, gameObject,
                 stats.ExplosionRadius, 3f, stats, stats.Pierce);
+            // Магические стрелы Лучника 10+ и кристальный резонанс пещеры (+1 отскок Лучнику, Магу и Барду).
+            int bounces = (HasMagicArrows ? MagicArrowRicochets : 0)
+                          + (ArenaWeather.Resonance && ArenaWeather.ResonatesWith(def) ? 1 : 0);
+            if (bounces > 0)
+                p.EnableRicochet(bounces, HasMagicArrows ? MagicArrowColor : ResonanceColor, 9f, HasMagicArrows);
         }
+
+        // Лучник с 10-го уровня карты стреляет магическими стрелами, которые рикошетят к ближайшему врагу.
+        public const int MagicArrowLevel = 10;
+        public const int MagicArrowRicochets = 2;
+        private static readonly Color MagicArrowColor = new Color(0.5f, 1.4f, 2.6f);
+        private static readonly Color ResonanceColor = new Color(1.8f, 0.9f, 2.8f);
+        private bool HasMagicArrows => def != null && def.weaponFamily == WeaponFamily.Bow
+            && pc != null && pc.Card != null && pc.Card.level >= MagicArrowLevel;
 
         private void FireShockwave(Vector3 dir)
         {
@@ -150,17 +196,24 @@ namespace DungeonJam
                 case AbilityStyle.DashStrike:
                     AudioManager.PlayAt(SoundId.AbilityWarrior, transform.position);
                     pc.Dash(f, 22f, 0.22f);
+                    PixelFx.Cone(transform.position + Vector3.up * 0.5f, -f, 30f, def.abilityColor * 1.5f, 12, 4f, 0.12f);
                     StartCoroutine(DelayedSlam(0.22f, dmg, def.abilityRadius, 1.5f));
                     return true;
                 case AbilityStyle.ArrowFan:
                     AudioManager.PlayAt(SoundId.AbilityArcher, transform.position);
-                    FireVolley(f, def.abilityDamageMultiplier, 4);
+                    FireVolley(AimDirection(out _), def.abilityDamageMultiplier, 4);
+                    PixelFx.Cone(Origin + pc.Facing * 0.6f, pc.Facing, 35f, def.abilityColor * 1.5f, 10, 5f, 0.08f);
                     return true;
                 case AbilityStyle.FireRing:
                     AudioManager.PlayAt(SoundId.AbilityMage, transform.position);
                     CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f,
                         0.5f, 2.5f, stats, DamageElement.Fire);
                     VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.45f);
+                    // Огонь по краю кольца и угольки вверх.
+                    PixelFx.RingBurst(transform.position, def.abilityRadius * 0.85f, new Color(3.2f, 1.2f, 0.2f), 40, 2.5f, 1.5f, 0.17f);
+                    PixelFx.RingBurst(transform.position, def.abilityRadius * 0.5f, new Color(3f, 2.4f, 0.6f), 20, 1.8f, 3f, 0.11f);
+                    PixelFx.Rise(transform.position, new Color(3f, 1.4f, 0.3f), 20, def.abilityRadius * 0.8f, 2f, 0.08f);
+                    PixelFx.Flash(transform.position + Vector3.up, new Color(1f, 0.5f, 0.15f), 8f, def.abilityRadius * 2.5f, 0.3f);
                     Juice.Shake(0.2f, 0.15f);
                     return true;
                 case AbilityStyle.ShadowStep: return ShadowStep(dmg);
@@ -185,7 +238,9 @@ namespace DungeonJam
             Vector3 to = target.transform.position - CombatUtil.Flat(back).normalized * 1.3f;
             if (UnityEngine.AI.NavMesh.SamplePosition(to, out var hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) to = hit.position;
             VFX.Burst(from + Vector3.up, 0.3f, 1.4f, def.abilityColor, 0.25f);
+            PixelFx.Smoke(from + Vector3.up * 0.6f, 8, 0.3f, new Color(0.15f, 0.1f, 0.2f));
             pc.Teleport(to + Vector3.up * 0.05f);
+            PixelFx.Burst(to + Vector3.up, def.abilityColor * 1.5f, 10, 3f, 0.1f);
             Vector3 dir = CombatUtil.Flat(target.transform.position - to).normalized;
             AudioManager.PlayAt(SoundId.Dash, to);
             StartCoroutine(DoubleStab(dir, dmg));
@@ -219,6 +274,8 @@ namespace DungeonJam
             best.Heal(best.Max * def.abilityPower);
             VFX.Beam(Origin + Vector3.up * 0.5f, best.transform.position + Vector3.up, def.abilityColor, 0.3f);
             VFX.Ring(best.transform.position, 1.8f, new Color(0.6f, 3f, 0.8f), 0.4f);
+            PixelFx.Pluses(best.transform.position + Vector3.up * 0.8f, new Color(0.6f, 3f, 0.9f), 6);
+            PixelFx.Rise(best.transform.position, new Color(1.5f, 3f, 1.5f), 12, 0.7f, 1.5f, 0.07f);
             CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f, 0.3f, 1f, stats);
             VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.35f);
             AudioManager.PlayAt(SoundId.Revive, transform.position);
@@ -238,6 +295,8 @@ namespace DungeonJam
                 e.SetLifetime(def.abilityDuration);
                 e.ScaleStats(0.5f * stats.Damage / Mathf.Max(1f, def.attackDamage), 0.6f);
                 VFX.Ring(e.transform.position, 1.4f, def.abilityColor, 0.4f);
+                PixelFx.Chunks(e.transform.position, new[] { new Color(0.85f, 0.82f, 0.72f), new Color(0.35f, 0.28f, 0.22f) }, 12, 3f, 0.12f, 0.3f);
+                PixelFx.Smoke(e.transform.position + Vector3.up * 0.3f, 6, 0.3f, new Color(0.3f, 0.15f, 0.4f));
             }
             AudioManager.PlayAt(SoundId.BossRoar, transform.position, 0.5f, 1.4f);
             return true;
@@ -263,6 +322,14 @@ namespace DungeonJam
             CombatUtil.AreaDamage(transform.position, def.abilityRadius, dmg, MyTeam, gameObject, default, 360f, 0.6f, 4f, stats);
             VFX.Ring(transform.position, def.abilityRadius, def.abilityColor, 0.45f);
             VFX.Burst(transform.position + Vector3.up, 0.4f, 2f, def.abilityColor, 0.3f);
+            // Купол: золотые искры по полусфере и кольцо наружу.
+            for (int i = 0; i < 36; i++)
+            {
+                var d = Random.onUnitSphere;
+                d.y = Mathf.Abs(d.y);
+                PixelFx.Emit(PixelFx.Kind.Float, transform.position + d * 1.6f, d * 0.4f, new Color(3f, 2.5f, 0.9f), 0.1f, 0.8f);
+            }
+            PixelFx.RingBurst(transform.position, 1f, new Color(3f, 2.5f, 1f), 24, 0.6f, def.abilityRadius * 1.5f, 0.12f);
             AudioManager.PlayAt(SoundId.AbilityWarrior, transform.position, 0.9f, 1.3f);
             return true;
         }
@@ -283,6 +350,15 @@ namespace DungeonJam
             for (int i = 0; i < ticks; i++)
             {
                 VFX.Ring(center, def.abilityRadius, def.abilityColor, 0.45f);
+                // Лозы: зелёные и коричневые кубики пробиваются из земли.
+                for (int k = 0; k < 12; k++)
+                {
+                    var o = Random.insideUnitCircle * def.abilityRadius;
+                    var p = center + new Vector3(o.x, 0.1f, o.y);
+                    var col = Random.value < 0.6f ? new Color(0.3f, 0.6f, 0.2f) : new Color(0.4f, 0.27f, 0.15f);
+                    for (int j = 0; j < 3; j++)
+                        PixelFx.Emit(PixelFx.Kind.Solid, p + Vector3.up * j * 0.18f, Vector3.up * Random.Range(2f, 3.5f), col, 0.16f, 0.45f);
+                }
                 foreach (var h in Health.All.ToArray())
                 {
                     if (h == null || h.IsDead || h.team == MyTeam || !h.Targetable) continue;
@@ -307,6 +383,7 @@ namespace DungeonJam
                 VFX.Ring(ally.transform.position, 1.5f, def.abilityColor, 0.5f);
                 DamageNumbers.Spawn(ally.transform.position + Vector3.up * 2.6f, "ПЕСНЬ", new Color(1f, 0.8f, 1f), 0.9f);
             }
+            PixelFx.Notes(transform.position + Vector3.up * 0.5f, 12, 1.2f);
             AudioManager.PlayAt(SoundId.Perk, transform.position);
             return true;
         }
@@ -325,6 +402,7 @@ namespace DungeonJam
             if (pc.IsDowned) yield break;
             CombatUtil.AreaDamage(transform.position, radius, dmg, MyTeam, gameObject, default, 360f, stun, 1.5f, stats);
             VFX.Ring(transform.position, radius, def.abilityColor, 0.35f);
+            PixelFx.RingBurst(transform.position, radius * 0.6f, new Color(0.55f, 0.5f, 0.45f), 20, 2f, 3f, 0.15f, PixelFx.Kind.Solid);
             Juice.Shake(0.18f, 0.12f);
         }
     }

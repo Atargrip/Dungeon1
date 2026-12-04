@@ -44,5 +44,6 @@ MonoBehaviour:
   ghostMaterial: {fileID: 2100000, guid: fa70ecfd11f686c4988a0ffc236d9fc1, type: 2}
   arenaTable: {fileID: 6418170645161981162, guid: d1db12b09cb81eb4daabc2aaffdffbc3, type: 3}
   dice: {fileID: 8602878312220087597, guid: 91b9aa7bed22b944888c51a68cd59d69, type: 3}
+  weathervane: {fileID: 2338465450469508314, guid: ef2a90e3e8a28f04ea5165bd50a0c1f5, type: 3}
   cardModel: {fileID: 4101878882809093641, guid: 377622c27477438498d3e81bdc08bd4f, type: 3}
   heroModel: {fileID: 3785348452662799069, guid: f0a656edc2add56478f4b4e8aa9c839f, type: 3}

@@ -62,9 +62,13 @@ namespace DungeonJam
         {
             SetOpened(false);
             gm.OpenedChests.Add(id);
+            if (QuestManager.Instance != null) QuestManager.Instance.Notify();
             AudioManager.PlayAt(SoundId.ChestOpen, transform.position);
             Juice.Sparks(transform.position + Vector3.up, new Color(1f, 0.85f, 0.3f), 18, 7f);
             VFX.Burst(transform.position + Vector3.up, 0.3f, 1.5f, new Color(3f, 2.2f, 0.6f), 0.3f);
+            PixelFx.Confetti(transform.position + Vector3.up * 0.8f, 45, 6.5f);
+            PixelFx.Rise(transform.position + Vector3.up * 0.6f, new Color(3f, 2.3f, 0.6f), 16, 0.5f, 2f, 0.08f);
+            PixelFx.Flash(transform.position + Vector3.up, new Color(1f, 0.8f, 0.35f), 6f, 5f, 0.4f);
 
             string msg = "Сундук:";
             if (gold > 0)

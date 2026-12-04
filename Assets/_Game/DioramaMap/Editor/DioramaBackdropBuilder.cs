@@ -13,6 +13,8 @@ namespace DungeonJam.Diorama.EditorTools
     {
         private const float Cell = DioramaTerrainBaker.CellSize; // 2 м
         private const int Step = 4; // 4×4 м крупные воксельные блоки для фона — быстро и масштабно
+        private const float Sx = DioramaMapBuilder.ShiftM; // горы и пещера сдвинуты на восток — задник следом
+        private const float EastX = 128f; // восточнее этой линии холмов нет: каньон, пещера и горы
 
         public static void Build(DioramaCell[,] grid, int w, int d, DioramaModels.Pal p, Transform parent)
         {
@@ -53,11 +55,11 @@ namespace DungeonJam.Diorama.EditorTools
             BuildSeaIslet(solid, trees, -42f, -38f, 16f, 14f, 5f, p, 704);
             BuildSeaIslet(solid, trees, 6f, -46f, 12f, 10f, 3f, p, 705);
 
-            // 3. Лесистые холмы за деревней (Запад и Север: x = -40..84, z = 28..144)
+            // 3. Лесистые холмы за деревней и лугом (Запад и Север: x = -40..128, z = 28..144)
             for (int wz = 28; wz < 144; wz += Step)
-                for (int wx = -40; wx < 84; wx += Step)
+                for (int wx = -40; wx < EastX; wx += Step)
                 {
-                    if (wx >= 0 && wx < 84 && wz >= 0 && wz < 100 && OverlapsPlayable(wx, wz, wx + Step, wz + Step)) continue;
+                    if (wx >= 0 && wz >= 0 && wz < 100 && OverlapsPlayable(wx, wz, wx + Step, wz + Step)) continue;
                     // За бухтой (z < 24 м) не ставим холмы
                     if (wx < 4 && wz < 24) continue;
 
@@ -86,9 +88,9 @@ namespace DungeonJam.Diorama.EditorTools
 
             // 4. Глубокая долина-каньон под мостами, пещерой и горами (y = -11..-8)
             for (int wz = -44; wz < 152; wz += Step)
-                for (int wx = 54; wx < 184; wx += Step)
+                for (int wx = 54; wx < 184 + Sx; wx += Step)
                 {
-                    bool river = wx >= 72 && wx <= 84 && wz < 84;
+                    bool river = wx >= 72 + Sx && wx <= 84 + Sx && wz < 84;
                     float yFloor = river ? -10.5f : -9.5f + Mathf.Floor(Mathf.PerlinNoise(wx * 0.05f, wz * 0.05f) * 2.5f);
 
                     if (river)
@@ -98,7 +100,7 @@ namespace DungeonJam.Diorama.EditorTools
                     }
                     else
                     {
-                        Material fm = wz > 92 ? p.mountainStone : (wx > 88 && wz < 64) ? p.caveRockMoss : p.grassLush;
+                        Material fm = wz > 92 ? p.mountainStone : (wx > 88 + Sx && wz < 64) ? p.caveRockMoss : p.grassLush;
                         solid.Box(new Vector3(wx + Step * 0.5f, (yFloor - 14f) * 0.5f, wz + Step * 0.5f),
                             new Vector3(Step, yFloor + 14f, Step), fm, default, true);
                         if (wx > 64 && wz < 68 && !OverlapsPlayable(wx, wz, wx + Step, wz + Step) && Hash(wx, wz, 740) < 0.28f)
@@ -106,15 +108,16 @@ namespace DungeonJam.Diorama.EditorTools
                     }
                 }
 
-            // 5. Предгорья перед каньоном/пещерой на Юго-Востоке (обрамление без перекрытия обзора пещеры)
-            for (int wz = -20; wz < 20; wz += Step)
-                for (int wx = 84; wx < 156; wx += Step)
+            // 5. Предгорья южнее пещеры на Юго-Востоке (обрамление без перекрытия обзора пещеры)
+            for (int wz = -20; wz < 12; wz += Step)
+                for (int wx = 84 + (int)Sx; wx < 156 + (int)Sx + 40; wx += Step)
                 {
-                    if (wx >= 88 && wx <= 114 && wz >= 8) continue; // не закрываем обзор пещеры с юго-запада!
-                    float distOut = Mathf.Max(0f, 8f - wz) + Mathf.Max(0f, wx - 116f);
+                    if (wx >= 136 && wx <= 198 && wz >= -8) continue; // не закрываем обзор пещеры с юго-запада!
+                    if (OverlapsPlayable(wx, wz, wx + Step, wz + Step)) continue;
+                    float distOut = Mathf.Max(0f, 8f - wz) + Mathf.Max(0f, wx - 200f);
                     float n = Mathf.PerlinNoise(wx * 0.04f + 2.3f, wz * 0.04f + 8.1f);
                     float h = -6f + Mathf.Floor(n * 5f + Mathf.Clamp01(distOut / 25f) * 5f);
-                    bool snow = wx > 122f;
+                    bool snow = wx > 172f;
                     EmitHillColumn(solid, wx, wz, Step, -11f, h, snow ? p.snow : p.grassMeadow, snow ? p.redClay : p.dirt, p.mountainStone);
                     if (Hash(wx, wz, 751) < 0.45f)
                         StampTree(trees, new Vector3(wx + Step * 0.5f, h, wz + Step * 0.5f), true, snow, p, wx * 7 + wz);
@@ -122,14 +125,15 @@ namespace DungeonJam.Diorama.EditorTools
 
             // 6. Могучий заснеженный горный хребет на Севере и Востоке (фон за горами и пещерой)
             for (int wz = 56; wz < 168; wz += Step)
-                for (int wx = 72; wx < 188; wx += Step)
+                for (int wx = (int)EastX; wx < 188 + Sx + 20; wx += Step)
                 {
                     // Оставляем свободным сам игровой массив + небольшой зазор ущелья вокруг него
-                    if (wx >= 74 && wx <= 128 && wz >= 56 && wz <= 102) continue;
+                    if (wx >= 74 + Sx && wx <= 128 + Sx && wz >= 56 && wz <= 102) continue;
                     // Не перекрываем вид спереди на пещеру и мост
-                    if (wx < 126 && wz < 84) continue;
+                    if (wx < 126 + Sx && wz < 84) continue;
+                    if (OverlapsPlayable(wx, wz, wx + Step, wz + Step)) continue;
 
-                    float dx = Mathf.Max(0f, wx - 126f);
+                    float dx = Mathf.Max(0f, wx - (126f + Sx));
                     float dz = Mathf.Max(0f, wz - 100f);
                     float ridgeDist = Mathf.Sqrt(dx * dx + dz * dz);
                     if (ridgeDist < 6f) continue; // узкое ущелье-разлом между картой и дальними хребтами

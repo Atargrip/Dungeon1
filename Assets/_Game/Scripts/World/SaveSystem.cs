@@ -19,13 +19,29 @@ namespace DungeonJam
         public int gold;
         public bool introDone;
         public List<HeroCard> deck = new List<HeroCard>();
+        public List<PetInstance> pets = new List<PetInstance>();
+        [Tooltip("Питомец, выбранный для боя (petId)")]
+        public string activePet;
+        public List<EggInstance> eggs = new List<EggInstance>();
+        [Tooltip("Лот на аукционе уже ушёл (новый — после победы)")]
+        public bool auctionNoLot;
+        public int auctionLot;
+        public int auctionCooldown;
+        public int eggsBought;
+        public int eggsHatched;
         public List<BagSlot> bag = new List<BagSlot>();
         public List<string> defeated = new List<string>();
         public List<string> openedChests = new List<string>();
+        public List<QuestSave> quests = new List<QuestSave>();
+        public List<string> storyFlags = new List<string>();
         [Tooltip("Сцена, на которой сделано сохранение (позиция ГГ действительна только там)")]
         public string scene;
         public bool hasPosition;
         public Vector3 position;
+        [Tooltip("Версия раскладки карты, на которой сохранена позиция ГГ")]
+        public int mapLayout;
+        /// <summary>Открытые на карте мира регионы, битовая маска (деревня открыта всегда).</summary>
+        public int revealedRegions;
     }
 
     // Сохранение в JSON (persistentDataPath/save.json): колода, золото, зелья, побеждённые NPC, позиция ГГ.

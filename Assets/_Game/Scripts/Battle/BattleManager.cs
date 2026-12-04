@@ -48,12 +48,36 @@ namespace DungeonJam
         public int Cursor { get; private set; }
         public PlayerInputSource FirstInput { get; private set; }
         public PlayerInputSource SecondInput { get; private set; }
+        /// <summary>Питомец, который выйдет в этот бой (null — без питомца).</summary>
+        public PetInstance BattlePet { get; private set; }
+        /// <summary>Питомец на доске.</summary>
+        public PetBuddy PetActor { get; private set; }
 
         // --- Повышение уровня и награда ---
         public readonly List<HeroCard> LevelUpQueue = new List<HeroCard>();
         public int StatCursor { get; private set; }
         public readonly List<ClassDefinition> RewardChoices = new List<ClassDefinition>();
         public int RewardCursor { get; private set; }
+        /// <summary>Заголовок экрана выбора карты.</summary>
+        public string RewardTitle { get; private set; } = DefaultRewardTitle;
+        public const string DefaultRewardTitle = "РЕДКАЯ КАРТА — ВЫБЕРИТЕ ОДНУ";
+
+        /// <summary>Выбор одной карты вне боя (эпилог): экран наград, затем прокачка новой карты.</summary>
+        public IEnumerator OfferCards(IEnumerable<ClassDefinition> choices, string title)
+        {
+            RewardChoices.Clear();
+            foreach (var c in choices) if (c != null && !gm.HasCard(c) && !RewardChoices.Contains(c)) RewardChoices.Add(c);
+            if (RewardChoices.Count == 0) yield break;
+            RewardTitle = title;
+            RewardCursor = 0;
+            inputGuard = Time.unscaledTime + 0.5f;
+            gm.SetState(GameState.CardReward);
+            Changed?.Invoke();
+            while (gm.State == GameState.CardReward) yield return null;
+            RewardTitle = DefaultRewardTitle;
+            yield return LevelUpRoutine();
+            if (gm.State == GameState.Transition) gm.SetState(GameState.Overworld);
+        }
 
         public event Action Changed;
 
@@ -96,6 +120,8 @@ namespace DungeonJam
             Selected.Clear();
             for (int i = 0; i < gm.Deck.Count && Selected.Count < maxPlayerHeroes; i++) Selected.Add(i);
             Cursor = 0;
+            BattlePet = gm.ActivePet;
+            PetActor = null;
             FirstInput = HeroDeviceInput();
             SecondInput = null;
             inputGuard = Time.unscaledTime + 0.35f;
@@ -158,6 +184,7 @@ namespace DungeonJam
                 AudioManager.Play(SoundId.UiConfirm);
                 Changed?.Invoke();
             }
+            if (input.UseItemPressed && gm.Pets.Count > 0) CyclePet();
             if (input.TogglePressed && Selected.Count > 0)
             {
                 AudioManager.Play(SoundId.UiConfirm);
@@ -180,6 +207,17 @@ namespace DungeonJam
             }
         }
 
+        /// <summary>LB / F на экране подготовки: следующий питомец (последний вариант — без питомца).</summary>
+        private void CyclePet()
+        {
+            int i = BattlePet != null ? gm.Pets.IndexOf(BattlePet) : -1;
+            i++;
+            BattlePet = i < gm.Pets.Count ? gm.Pets[i] : null;
+            gm.ActivePetId = BattlePet != null ? BattlePet.petId : "";
+            AudioManager.Play(SoundId.UiMove);
+            Changed?.Invoke();
+        }
+
         private void SetSecond(PlayerInputSource input)
         {
             SecondInput = input;
@@ -197,7 +235,9 @@ namespace DungeonJam
             // Доска и атмосфера.
             heroReturnPos = gm.Hero != null ? gm.Hero.transform.position : Vector3.zero;
             gm.SetHeroActive(false);
+            ArenaWeather.WaitForVane = true; // погоду решит бросок Флюгера
             Arena = ArenaBuilder.Build(Trainer.arena, gm.theme, Trainer.name.GetHashCode() ^ Time.frameCount, arenaSize);
+            ArenaWeather.WaitForVane = false;
             if (Trainer.arena != null) gm.ApplyAtmosphere(Trainer.arena);
             gm.SetFocus(Arena.center);
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.SetBattleBounds(Arena.cameraBounds);
@@ -218,11 +258,15 @@ namespace DungeonJam
             }
             else if (ui != null) yield return ui.FadeTo(Color.black, 0f, 0.35f);
 
-            // Бросок кубиков: честная физика, число — грань, легшая вверх.
-            ShowBanner("Бросок костей!", 1.2f);
             Vector3 c = Arena.center;
             Vector3 toCam = new Vector3(-1f, 0f, -1f).normalized;
             Vector3 side = new Vector3(1f, 0f, -1f).normalized;
+
+            // Флюгер: отдельный бросок D20 решает погоду (1–7 — худшая, 8–13 — обычная, 14–20 — лучшая).
+            yield return VaneRoutine(c, toCam, side);
+
+            // Бросок кубиков: честная физика, число — грань, легшая вверх.
+            ShowBanner("Бросок костей!", 1.2f);
             if (rig != null) rig.SetFocusOverride(c, 0.55f);
             bool playerDone = false, enemyDone = false;
             StartCoroutine(DiceRoll.Roll(c + toCam * 1.5f - side * 1.8f, side, UnityEngine.Random.Range(1, 21), new Color(0.4f, 0.8f, 1f),
@@ -239,14 +283,7 @@ namespace DungeonJam
             yield return new WaitForSecondsRealtime(2.4f);
             if (rig != null) rig.SetFocusOverride(null);
 
-            // Погода арены и её влияние на бой.
-            string weather = ArenaWeather.Description;
-            if (!string.IsNullOrEmpty(weather))
-            {
-                ShowBanner(weather, 2f);
-                yield return new WaitForSecondsRealtime(1.8f);
-            }
-            yield return new WaitForSecondsRealtime(2.4f);
+            yield return new WaitForSecondsRealtime(1.2f);
 
             // Призыв карт.
             SpawnSides();
@@ -256,10 +293,65 @@ namespace DungeonJam
             ShowBanner("Карты на стол!", 1f);
             yield return CardSummon.Routine(all);
             SpawnMobs();
+            SpawnPet();
 
             ShowBanner("В бой!", 0.9f);
             gm.SetState(GameState.Playing);
             Changed?.Invoke();
+        }
+
+        /// <summary>Погода, выпавшая на Флюгере в этом бою.</summary>
+        public int VaneRoll { get; private set; }
+
+        private IEnumerator VaneRoutine(Vector3 c, Vector3 toCam, Vector3 side)
+        {
+            var weather = Arena != null && Arena.root != null ? Arena.root.GetComponentInChildren<ArenaWeather>() : null;
+            if (weather == null) yield break;
+            var rig = IsoCameraRig.Instance;
+            WeathervaneSpin vane = null;
+            Vector3 vanePos = c;
+            if (gm.theme != null && gm.theme.weathervane != null && FindVaneSpot(c, out vanePos))
+                vane = WeathervaneSpin.Spawn(gm.theme.weathervane, vanePos, 0f, 2.2f, Arena.root);
+            Vector3 look = vane != null ? Vector3.Lerp(c, vanePos, 0.5f) : c;
+            if (rig != null) rig.SetFocusOverride(look, 0.6f);
+            ShowBanner("Флюгер: бросок погоды!", 1.4f);
+            bool done = false;
+            int roll = 10;
+            Vector3 land = Vector3.Lerp(c, vanePos, 0.45f) + toCam * 0.5f;
+            StartCoroutine(DiceRoll.Roll(land, side, UnityEngine.Random.Range(1, 21), new Color(1f, 0.85f, 0.4f), n => { roll = n; done = true; }));
+            while (!done) yield return null;
+            VaneRoll = roll;
+            var kind = weather.ForRoll(roll);
+            // Стрелка указывает на «сторону» погоды: удача — к солнцу (вверх-вправо), неудача — к буре.
+            var order = weather.LuckOrder;
+            int idx = Mathf.Max(0, System.Array.IndexOf(order, kind));
+            float yaw = order.Length > 1 ? Mathf.Lerp(200f, 20f, idx / (float)(order.Length - 1)) : 120f;
+            if (vane != null) yield return vane.SpinTo(yaw, 1.6f);
+            weather.Begin(kind);
+            string luck = roll >= 14 ? "<color=#8CE08C>удача</color>" : roll <= 7 ? "<color=#FF8A7A>непогода</color>" : "<color=#FFD27A>как обычно</color>";
+            string desc = ArenaWeather.Description;
+            ShowBanner($"Флюгер: {roll} — {luck}" + (string.IsNullOrEmpty(desc) ? "" : "\n" + desc), 2.8f);
+            Changed?.Invoke();
+            yield return new WaitForSecondsRealtime(2.6f);
+            if (rig != null) rig.SetFocusOverride(null);
+        }
+
+        /// <summary>Место для флюгера: на земле арены, подальше от камеры (дальний угол поля).</summary>
+        private bool FindVaneSpot(Vector3 c, out Vector3 pos)
+        {
+            pos = c;
+            var ab = Arena.cameraBounds ?? new Bounds(c, Vector3.one * 20f);
+            Vector3[] dirs = { new Vector3(1f, 0f, 1f), new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(1f, 0f, -1f), new Vector3(-1f, 0f, 1f) };
+            foreach (var d in dirs)
+                foreach (float f in new[] { 0.32f, 0.22f, 0.42f })
+                {
+                    Vector3 p = c + new Vector3(d.x * ab.extents.x, 0f, d.z * ab.extents.z) * f;
+                    if (!Physics.Raycast(p + Vector3.up * 12f, Vector3.down, out var hit, 30f, ArenaLayout.GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (Mathf.Abs(hit.point.y - c.y) > 2.5f) continue;
+                    pos = hit.point;
+                    return true;
+                }
+            return false;
         }
 
         private void SpawnSides()
@@ -316,6 +408,28 @@ namespace DungeonJam
                     VFX.Burst(e.transform.position + Vector3.up, 0.2f, 1.2f, new Color(2f, 0.3f, 1.5f), 0.3f);
                 }
             }
+        }
+
+        private void SpawnPet()
+        {
+            PetActor = null;
+            var def = BattlePet != null ? BattlePet.Def : null;
+            if (def == null || def.prefab == null || Arena.playerSpawns.Count == 0) return;
+            Vector3 home = Arena.playerSpawns[0];
+            Vector3 fwd = CombatUtil.Flat(Arena.center - home).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 pos = home + fwd * 1.2f + right * 2f;
+            QuestManager.NotifyAction("pet");
+            var fighter = def.BuildFighter(BattlePet.level);
+            var e = gm.SpawnEnemy(fighter, pos, null, false, 0f, Team.Player);
+            if (e == null) e = gm.SpawnEnemy(fighter, home, null, false, 0f, Team.Player);
+            if (e == null) return;
+            e.transform.rotation = Quaternion.LookRotation(fwd);
+            PetActor = PetBuddy.Attach(e, def, BattlePet);
+            e.ForceAggro();
+            VFX.Ring(e.transform.position, 1.4f, def.color * 2.2f, 0.5f);
+            VFX.Burst(e.transform.position + Vector3.up * 0.6f, 0.2f, 1.1f, def.color * 2f, 0.3f);
+            AudioManager.PlayAt(SoundId.UiConfirm, e.transform.position, 0.7f, 1.3f);
         }
 
         private void UpdateBattle()
@@ -398,11 +512,28 @@ namespace DungeonJam
             foreach (var card in PlayerCards)
             {
                 int levels = card.AddXp(xp);
-                if (levels > 0) AudioManager.Play(SoundId.LevelUp);
+                if (levels > 0)
+                {
+                    AudioManager.Play(SoundId.LevelUp);
+                    // Новый уровень: золотой столб и конфетти над героем этой карты (или над доской).
+                    Vector3 at = Arena != null ? Arena.center : Vector3.zero;
+                    foreach (var p in gm.Players) if (p != null && p.Card == card) { at = p.transform.position; break; }
+                    PixelFx.Confetti(at + Vector3.up * 0.5f, 40, 6f);
+                    PixelFx.Rise(at, new Color(3f, 2.4f, 0.6f), 30, 0.6f, 3.5f, 0.09f);
+                }
             }
             string res = won
                 ? $"+{GoldEarned} золота   +{Mathf.RoundToInt(xp)} опыта картам"
                 : $"−{GoldLost} золота   +{Mathf.RoundToInt(xp)} опыта (тренировка)";
+            if (BattlePet != null && BattlePet.Def != null)
+            {
+                int petLevels = BattlePet.AddXp(xp);
+                if (petLevels > 0)
+                {
+                    AudioManager.Play(SoundId.LevelUp);
+                    res += "\n" + $"{BattlePet.Name}: уровень {BattlePet.level}!";
+                }
+            }
             ShowBanner((won ? (IsRematch ? "ПОБЕДА В РЕВАНШЕ!\n" : "ПОБЕДА!\n") :"Поражение...\n") + res, 3f);
             Changed?.Invoke();
             yield return new WaitForSecondsRealtime(2.6f);
@@ -443,6 +574,7 @@ namespace DungeonJam
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.SetFocusOverride(null);
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.Snap();
             gm.SetState(GameState.Overworld);
+            if (won) gm.OnBattleWon(); // яйца зреют, новый лот на аукционе
             gm.Save();
             if (ui != null) yield return ui.FadeTo(Color.black, 0f, 0.3f);
 
@@ -458,6 +590,7 @@ namespace DungeonJam
             foreach (var p in gm.Players) if (p != null) Destroy(p.gameObject);
             foreach (var p in EnemyHeroes) if (p != null) Destroy(p.gameObject);
             EnemyHeroes.Clear();
+            PetActor = null;
             foreach (var e in EnemyAI.All.ToArray()) if (e != null) { e.gameObject.SetActive(false); Destroy(e.gameObject); }
             foreach (var p in Projectile.All.ToArray()) if (p != null) { p.gameObject.SetActive(false); Destroy(p.gameObject); }
             gm.Players.Clear();

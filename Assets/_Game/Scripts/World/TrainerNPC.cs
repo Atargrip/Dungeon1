@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace DungeonJam
 {
-    // NPC-игрок в мире. Замечает ГГ (конус взгляда) → «!» → подходит → вызов → бой за доской.
-    // Можно подойти самому и нажать Взаимодействие (E / X). После победы стоит на месте и говорит «после боя».
+    // NPC-игрок в мире. Замечает ГГ (конус взгляда) → «!» и оклик «Сыграем?», но бой начинает только игрок:
+    // подойти и нажать Взаимодействие (E / B). После победы стоит на месте и говорит «после боя».
     public class TrainerNPC : MonoBehaviour
     {
         public const float TalkRadius = 2.4f;
@@ -17,26 +17,25 @@ namespace DungeonJam
         private Transform model;
         private TextMesh nameLabel;
         private TextMesh mark;
+        private TextMesh questMark;
+        private float questMarkTimer;
         private Vector3 home;
         private Quaternion homeRot;
         private bool waitHeroLeave;   // после поражения ГГ не пристаёт снова, пока тот не отойдёт
         private float lookTimer;
         private float labelTimer;
         private float rematchOfferUntil = -1f; // предложил реванш — повторное E в этом окне начинает бой
+        private TextMesh callout;     // облачко «Эй! Сыграем?» над NPC, когда он заметил ГГ
+        private bool calledOut;       // окликнул — снова только после того, как ГГ уйдёт из поля зрения
+        private float calloutTimer;
 
         public void Setup(TrainerDefinition def, GameObject fallbackModel)
         {
             Def = def;
             home = transform.position;
             homeRot = transform.rotation;
-            var prefab = def.modelPrefab != null ? def.modelPrefab : fallbackModel;
-            if (prefab != null)
-            {
-                model = Instantiate(prefab, transform, false).transform;
-                model.localPosition = Vector3.zero;
-                model.localRotation = Quaternion.identity;
-                foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
-            }
+            this.fallbackModel = fallbackModel;
+            SpawnModel(def.modelPrefab != null ? def.modelPrefab : fallbackModel);
             var col = gameObject.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 0.9f, 0f);
             col.height = 1.8f;
@@ -46,6 +45,80 @@ namespace DungeonJam
             nameLabel = WorldText.Create(transform, new Vector3(0f, 2.75f, 0f), title + def.displayName, def.color, 0.55f);
             mark = WorldText.Create(transform, new Vector3(0f, 3.6f, 0f), "!", new Color(1f, 0.85f, 0.25f), 1.6f);
             mark.gameObject.SetActive(false);
+            questMark = WorldText.Create(transform, new Vector3(0f, 3.55f, 0f), "!", new Color(1f, 0.85f, 0.25f), 1.4f);
+            questMark.gameObject.SetActive(false);
+            callout = WorldText.Create(transform, new Vector3(0f, 4.3f, 0f), "", new Color(1f, 0.92f, 0.6f), 0.5f);
+            callout.gameObject.SetActive(false);
+            if (QuestManager.Instance != null) QuestManager.Instance.RegisterNpc(def.name, def.displayName, def.color);
+            RefreshLabel();
+        }
+
+        private GameObject fallbackModel;
+        private bool revealed;
+
+        private void SpawnModel(GameObject prefab)
+        {
+            if (model != null) Destroy(model.gameObject);
+            model = null;
+            if (prefab == null) return;
+            model = Instantiate(prefab, transform, false).transform;
+            model.localPosition = Vector3.zero;
+            model.localRotation = Quaternion.identity;
+            foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
+        }
+
+        /// <summary>Сюжетное раскрытие: новый облик, имя и реплики (Незнакомец в маске → отец).</summary>
+        public bool CanReveal => Def != null && !revealed && !string.IsNullOrEmpty(Def.revealFlag);
+
+        public void Reveal()
+        {
+            if (!CanReveal) return;
+            revealed = true;
+            var src = Def;
+            var c = Instantiate(src);
+            c.name = src.name; // победы и задания привязаны к имени ассета
+            if (!string.IsNullOrEmpty(src.revealedName)) c.displayName = src.revealedName;
+            c.title = src.revealedTitle;
+            if (src.revealedModel != null) c.modelPrefab = src.revealedModel;
+            if (src.revealedChallengeLines != null && src.revealedChallengeLines.Length > 0) c.challengeLines = src.revealedChallengeLines;
+            if (src.revealedWonLines != null && src.revealedWonLines.Length > 0) c.playerWonLines = src.revealedWonLines;
+            if (src.revealedLostLines != null && src.revealedLostLines.Length > 0) c.playerLostLines = src.revealedLostLines;
+            if (src.revealedAfterLines != null && src.revealedAfterLines.Length > 0) c.afterLines = src.revealedAfterLines;
+            c.challengeDialogue = null;
+            c.revealFlag = null;
+            Def = c;
+            SpawnModel(c.modelPrefab != null ? c.modelPrefab : fallbackModel);
+            RefreshLabel();
+        }
+
+        /// <summary>Тренер на карте по имени ассета.</summary>
+        public static TrainerNPC Find(string trainerAsset)
+        {
+            foreach (var n in FindObjectsByType<TrainerNPC>(FindObjectsSortMode.None))
+                if (n.Def != null && n.Def.name == trainerAsset) return n;
+            return null;
+        }
+
+        private void UpdateQuestMark()
+        {
+            if (questMark == null) return;
+            questMarkTimer -= Time.deltaTime;
+            if (questMarkTimer <= 0f)
+            {
+                questMarkTimer = 0.25f;
+                var kind = QuestManager.Instance != null && !mark.gameObject.activeSelf ? QuestManager.Instance.MarkerFor(Def.name) : QuestManager.Marker.None;
+                TalkNPC.SetMarker(questMark, kind);
+            }
+            if (questMark.gameObject.activeSelf)
+                questMark.transform.localPosition = new Vector3(0f, 3.55f + Mathf.Sin(Time.time * 3f) * 0.12f, 0f);
+        }
+
+        private IEnumerator QuestTalk()
+        {
+            owner = this;
+            yield return QuestManager.Instance.Talk(Def.name, Def.displayName, Def.color, Def.voicePitch, null);
+            yield return null;
+            owner = null;
             RefreshLabel();
         }
 
@@ -63,6 +136,12 @@ namespace DungeonJam
                 string col = have >= Def.requiredWins ? "#8CE08C" : "#FFD27A";
                 wins = $"\n<size=40><color={col}>Победы: {have}/{Def.requiredWins}</color></size>";
             }
+            if (!beaten && Def.sideQuestsAny != null && Def.sideQuestsAny.Length > 0)
+            {
+                bool helped = SideQuestDone();
+                string col = helped ? "#8CE08C" : "#FFD27A";
+                wins += $"\n<size=40><color={col}>Поручение: {(helped ? 1 : 0)}/1</color></size>";
+            }
             string text = $"{title}{Def.displayName} {lvl}{wins}";
             if (nameLabel.text != text) nameLabel.text = text;
         }
@@ -74,10 +153,37 @@ namespace DungeonJam
         {
             missing = null;
             if (WinsLeft(gm) > 0) return false;
-            if (Def.requires == null) return true;
-            foreach (var r in Def.requires)
-                if (r != null && !gm.IsDefeated(r)) { missing = r; return false; }
-            return true;
+            if (Def.requires != null)
+                foreach (var r in Def.requires)
+                    if (r != null && !gm.IsDefeated(r)) { missing = r; return false; }
+            return QuestRefusal() == null;
+        }
+
+        private bool SideQuestDone()
+        {
+            var qm = QuestManager.Instance;
+            if (Def.sideQuestsAny == null || Def.sideQuestsAny.Length == 0 || qm == null) return true;
+            foreach (var q in Def.sideQuestsAny)
+                if (q != null && qm.IsDone(q)) return true;
+            return false;
+        }
+
+        /// <summary>Чего не хватает по заданиям, чтобы страж принял вызов (null — всё есть).</summary>
+        private string QuestRefusal()
+        {
+            var qm = QuestManager.Instance;
+            if (qm == null) return null;
+            if (Def.storyQuest != null && !qm.IsStarted(Def.storyQuest))
+            {
+                var t = qm.Tracked;
+                return t != null ? $"Рано тебе ко мне, Наследник. Сначала дело: «{t.title}» — {qm.Objective(t)}."
+                                 : "Рано тебе ко мне, Наследник. Сначала разберись с делами в этих краях.";
+            }
+            if (SideQuestDone()) return null;
+            var names = new System.Collections.Generic.List<string>();
+            foreach (var q in Def.sideQuestsAny)
+                if (q != null) names.Add($"«{q.title}»");
+            return "Без помощи людям за доску не сяду. Выполни хоть одно поручение в этих краях: " + string.Join(" или ", names) + ".";
         }
 
         public static string Rivals(int n)
@@ -90,8 +196,9 @@ namespace DungeonJam
         private void Update()
         {
             var gm = GameManager.Instance;
-            if (gm == null || Def == null || gm.Hero == null || !gm.Hero.gameObject.activeInHierarchy) return;
-            if (gm.State != GameState.Overworld || Busy) return;
+            if (Def != null) UpdateQuestMark();
+            if (gm == null || Def == null || gm.Hero == null || !gm.Hero.gameObject.activeInHierarchy) { HideCallout(); return; }
+            if (gm.State != GameState.Overworld || Busy || TalkNPC.Busy) { HideCallout(); return; }
             if (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive) return;
             if (StoryDirector.Instance != null && StoryDirector.Instance.IntroRunning) return;
 
@@ -99,6 +206,7 @@ namespace DungeonJam
             if (labelTimer <= 0f)
             {
                 labelTimer = 0.5f;
+                if (CanReveal && gm.Defeated.Contains(Def.revealFlag)) Reveal();
                 RefreshLabel();
             }
 
@@ -113,7 +221,15 @@ namespace DungeonJam
             transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * Time.deltaTime);
 
             if (waitHeroLeave && dist > Def.sightRange + 2f) waitHeroLeave = false;
+            if (calledOut && dist > Def.sightRange + 3f) calledOut = false;
+            UpdateCallout(gm, hero, to, dist, beaten);
             bool talk = dist <= TalkRadius && gm.HeroInput != null && gm.HeroInput.InteractPressed;
+            // Сначала дела по заданиям (выдать / принять), бой — следующим нажатием.
+            if (talk && QuestManager.Instance != null && QuestManager.Instance.HasBusiness(Def.name))
+            {
+                StartCoroutine(QuestTalk());
+                return;
+            }
 
             if (beaten)
             {
@@ -121,7 +237,7 @@ namespace DungeonJam
                 if (Def.rematch && Time.time < rematchOfferUntil)
                 {
                     rematchOfferUntil = -1f;
-                    StartCoroutine(Challenge(false, true));
+                    StartCoroutine(Challenge(true));
                     return;
                 }
                 var after = Def.afterLines != null && Def.afterLines.Length > 0 ? Def.afterLines : Def.playerWonLines;
@@ -141,17 +257,39 @@ namespace DungeonJam
                 int left = WinsLeft(gm);
                 if (left > 0)
                     StartCoroutine(Talk(new[] { $"Сначала обыграй ещё {Rivals(left)} в этих краях. Тогда и я сяду за доску." }));
-                else
+                else if (missing != null)
                     StartCoroutine(Talk(new[] { $"Сначала сыграй с {missing.displayName}. Тогда и поговорим." }));
+                else
+                    StartCoroutine(Talk(new[] { QuestRefusal() ?? "Не сейчас." }));
                 return;
             }
-            if (talk)
+            if (talk) StartCoroutine(Challenge());
+        }
+
+        // Заметил ГГ — «!», звук и облачко с подсказкой. Бой сам не начинает: решает игрок.
+        private void UpdateCallout(GameManager gm, Vector3 hero, Vector3 to, float dist, bool beaten)
+        {
+            bool ready = !beaten && !waitHeroLeave && RequirementsMet(gm, out _);
+            if (!calledOut && ready && Def.challengeOnSight && dist <= Def.sightRange && Sees(hero, to, dist))
             {
-                StartCoroutine(Challenge(false));
-                return;
+                calledOut = true;
+                calloutTimer = 4f;
+                AudioManager.PlayAt(SoundId.BossRoar, transform.position, 0.25f, 1.9f);
+                Juice.Sparks(transform.position + Vector3.up * 3.4f, new Color(1f, 0.85f, 0.25f), 8, 3f);
             }
-            if (Def.challengeOnSight && !waitHeroLeave && dist <= Def.sightRange && Sees(hero, to, dist))
-                StartCoroutine(Challenge(true));
+            calloutTimer -= Time.deltaTime;
+            bool near = ready && dist <= TalkRadius + 1.2f;
+            bool show = ready && (near || (calloutTimer > 0f && dist <= Def.sightRange + 2f));
+            if (!show) { HideCallout(); return; }
+            string text = near ? "<color=#FFD966>[E / B]</color> бросить вызов" : "Эй! Сыграем?";
+            if (callout.text != text) callout.text = text;
+            if (!callout.gameObject.activeSelf) callout.gameObject.SetActive(true);
+            callout.transform.localPosition = new Vector3(0f, 4.3f + Mathf.Sin(Time.time * 2.5f) * 0.08f, 0f);
+        }
+
+        private void HideCallout()
+        {
+            if (callout != null && callout.gameObject.activeSelf) callout.gameObject.SetActive(false);
         }
 
         private bool Sees(Vector3 hero, Vector3 to, float dist)
@@ -181,36 +319,15 @@ namespace DungeonJam
 
         private string Format(string s) => s?.Replace("{hero}", "Наследник").Replace("{name}", Def.displayName);
 
-        private IEnumerator Challenge(bool spotted, bool rematch = false)
+        private IEnumerator Challenge(bool rematch = false)
         {
             owner = this;
+            HideCallout();
             var gm = GameManager.Instance;
             var hero = gm.Hero;
             hero.InputLocked = true;
             gm.BeginCutscene();
 
-            if (spotted)
-            {
-                mark.gameObject.SetActive(true);
-                AudioManager.PlayAt(SoundId.BossRoar, transform.position, 0.35f, 1.8f);
-                Juice.Sparks(transform.position + Vector3.up * 3.4f, new Color(1f, 0.85f, 0.25f), 10, 4f);
-                yield return new WaitForSecondsRealtime(0.7f);
-                mark.gameObject.SetActive(false);
-
-                // Подходит к ГГ.
-                Vector3 start = transform.position;
-                Vector3 dir = CombatUtil.Flat(hero.transform.position - start);
-                float walk = Mathf.Max(0f, dir.magnitude - 1.8f);
-                Vector3 end = start + dir.normalized * walk;
-                float t = 0f, dur = walk / 4.5f;
-                if (dir.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(dir);
-                while (t < dur)
-                {
-                    t += Time.unscaledDeltaTime;
-                    transform.position = Vector3.Lerp(start, end, Mathf.Clamp01(t / dur));
-                    yield return null;
-                }
-            }
             // ГГ поворачивается к NPC.
             Vector3 face = CombatUtil.Flat(transform.position - hero.transform.position);
             if (face.sqrMagnitude > 0.01f) hero.transform.rotation = Quaternion.LookRotation(face);
@@ -218,7 +335,14 @@ namespace DungeonJam
 
             var ui = DialogueUI.Instance;
             var opening = rematch ? new[] { "Реванш так реванш! В этот раз я тебя не пожалею." } : Def.challengeLines;
-            if (ui != null && opening != null && opening.Length > 0)
+            // Первая встреча со стражем — сюжетный разговор с репликами Наследника, дальше — короткий вызов.
+            string metKey = "__met_" + Def.name;
+            if (!rematch && ui != null && Def.challengeDialogue != null && !gm.Defeated.Contains(metKey))
+            {
+                gm.Defeated.Add(metKey);
+                yield return ui.PlayRoutine(Def.challengeDialogue, Format);
+            }
+            else if (ui != null && opening != null && opening.Length > 0)
                 yield return ui.Say(Def.displayName, Def.color, opening, Def.voicePitch, Format);
 
             bool done = false, won = false;

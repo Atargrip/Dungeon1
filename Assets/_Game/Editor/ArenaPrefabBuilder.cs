@@ -223,6 +223,10 @@ namespace DungeonJam.EditorTools
         /// Добавляет ArenaWeather в префабы арен, не пересобирая их (ручные правки целы).
         /// Настройки пресета пишутся только при первом добавлении — дальше их можно крутить в инспекторе.
         /// </summary>
+        /// <summary>Обновить настройки погоды в префабах арен, не пересобирая сами арены.</summary>
+        [MenuItem("Tools/Dungeon/Update Arena Weather")]
+        public static void UpdateWeatherSettings() => SetupWeather();
+
         private static void SetupWeather()
         {
             var fx = CreateFxMaterials();
@@ -234,7 +238,8 @@ namespace DungeonJam.EditorTools
                 w.sunIntensity = 1.7f;
                 w.sunEuler = new Vector3(42f, -40f, 0f);
                 w.shadowStrength = 0.85f;
-            }, new[] { ArenaWeatherKind.Sunset, ArenaWeatherKind.Rain }, 0.35f);
+            }, new[] { ArenaWeatherKind.Sunset, ArenaWeatherKind.Rain }, 0.35f,
+               new[] { ArenaWeatherKind.Rain, ArenaWeatherKind.Sunset, ArenaWeatherKind.Sunny });
             EnsureWeather(VillagePath, fx, w =>
             {
                 w.kind = ArenaWeatherKind.Rain;
@@ -248,7 +253,8 @@ namespace DungeonJam.EditorTools
                 w.sunEuler = new Vector3(62f, -30f, 0f);
                 w.shadowStrength = 0.35f;
                 w.windDirection = new Vector3(0.6f, 0f, -0.2f);
-            }, new[] { ArenaWeatherKind.Sunny, ArenaWeatherKind.Sunset }, 0.6f);
+            }, new[] { ArenaWeatherKind.Sunny, ArenaWeatherKind.Sunset }, 0.6f,
+               new[] { ArenaWeatherKind.Rain, ArenaWeatherKind.Sunset, ArenaWeatherKind.Sunny });
             EnsureWeather(CavePath, fx, w =>
             {
                 w.kind = ArenaWeatherKind.CaveDust;
@@ -259,7 +265,9 @@ namespace DungeonJam.EditorTools
                 w.sunIntensity = 0.4f;
                 w.sunEuler = new Vector3(65f, -20f, 0f);
                 w.shadowStrength = 0.6f;
-            });
+            }, null, 0.4f,
+               // Темнота — худшая, сквозняк — обычная, кристальный резонанс — лучшая (рикошеты стрелков).
+               new[] { ArenaWeatherKind.CaveDust, ArenaWeatherKind.UndergroundDraft, ArenaWeatherKind.CrystalResonance });
             EnsureWeather(MountainPath, fx, w =>
             {
                 w.kind = ArenaWeatherKind.Snowstorm;
@@ -272,11 +280,11 @@ namespace DungeonJam.EditorTools
                 w.shadowStrength = 0.55f;
                 w.windDirection = new Vector3(1f, 0f, 0.3f);
                 w.windSpeed = 4.5f;
-            });
+            }, null, 0.4f, new[] { ArenaWeatherKind.Snowstorm }); // на вершине Флюгер всегда указывает на бурю
         }
 
         private static void EnsureWeather(string path, FxMats fx, System.Action<ArenaWeather> preset,
-            ArenaWeatherKind[] alternatives = null, float alternativeChance = 0.4f)
+            ArenaWeatherKind[] alternatives = null, float alternativeChance = 0.4f, ArenaWeatherKind[] luckOrder = null)
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) return;
             var root = PrefabUtility.LoadPrefabContents(path);
@@ -294,6 +302,8 @@ namespace DungeonJam.EditorTools
                     w.alternatives = alternatives;
                     w.alternativeChance = alternativeChance;
                 }
+                // Порядок погод для броска Флюгера — по сценарию, переписывается при каждой сборке.
+                if (luckOrder != null) w.luckOrder = luckOrder;
                 w.pixelAlpha = fx.pixelAlpha;
                 w.pixelAdd = fx.pixelAdd;
                 w.glint = fx.glint;

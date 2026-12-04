@@ -2,10 +2,48 @@ using UnityEngine;
 
 namespace DungeonJam
 {
+    // Шрифты игры (оба — SIL OFL 1.1, лицензии лежат рядом в Resources/Fonts):
+    // Handjet — весь текст, Press Start 2P — крупные заголовки.
     public static class GameFont
     {
-        private static Font font;
-        public static Font Get() => font != null ? font : (font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        private static Font font, title;
+        public static Font Get() => font != null ? font : (font = Load("Fonts/Handjet"));
+        public static Font Title() => title != null ? title : (title = Load("Fonts/PressStart2P"));
+
+        /// <summary>Handjet узкий и с низкой строчной: мелкий текст увеличиваем сильнее, крупный — чуть-чуть.</summary>
+        public static int Size(int designed) => Mathf.RoundToInt(designed * 1.12f + 3f);
+        public const float WorldScale = 0.9f; // Press Start 2P шире и крупнее Handjet
+
+        /// <summary>
+        /// Подбирает размер шрифта, при котором весь текст full помещается по высоте в рамку t
+        /// (от maxSize вниз до minSize). Вызывать до посимвольной печати, чтобы размер не прыгал.
+        /// </summary>
+        public static void Fit(UnityEngine.UI.Text t, string full, int maxSize, int minSize)
+        {
+            var size = t.rectTransform.rect.size;
+            if (size.x <= 1f || size.y <= 1f || string.IsNullOrEmpty(full)) { t.fontSize = maxSize; return; }
+            var gen = new TextGenerator();
+            for (int s = maxSize; s >= minSize; s--)
+            {
+                t.fontSize = s;
+                var settings = t.GetGenerationSettings(new Vector2(size.x, 100000f));
+                float h = gen.GetPreferredHeight(full, settings) / Mathf.Max(0.01f, t.pixelsPerUnit);
+                if (h <= size.y) return;
+            }
+            t.fontSize = minSize;
+        }
+
+        public static void MakeTitle(UnityEngine.UI.Text t, int size)
+        {
+            t.font = Title();
+            t.fontSize = size;
+        }
+
+        private static Font Load(string path)
+        {
+            var f = Resources.Load<Font>(path);
+            return f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
     }
 
     // Текст в мире (подписи магазина, сундуков, цифры урона).
@@ -17,10 +55,10 @@ namespace DungeonJam
             if (parent != null) go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
             var tm = go.AddComponent<TextMesh>();
-            tm.font = GameFont.Get();
+            tm.font = GameFont.Title(); // жирный пиксельный: тонкий Handjet в мире не читается
             tm.text = text;
             tm.fontSize = 64;
-            tm.characterSize = 0.07f * size;
+            tm.characterSize = 0.07f * size * GameFont.WorldScale;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.color = color;

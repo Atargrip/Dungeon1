@@ -18,7 +18,9 @@ namespace DungeonJam
         // Музыка и фон
         MusicMenu, MusicPrologue, MusicExplore, MusicBoss, Ambient,
         // Погода арен (добавлять только в конец — номера сохранены в SoundLibrary)
-        AmbMeadow, AmbCave, AmbWind, AmbRain, Drip, Thunder, Footstep, FootSnow, Splash, DiceHit
+        AmbMeadow, AmbCave, AmbWind, AmbRain, Drip, Thunder, Footstep, FootSnow, Splash, DiceHit,
+        // Живность карты
+        Baa, Cluck, Chirp, BatSqueak, GoatBleat, Gull, BirdFlap
     }
 
     // Библиотека звуков: id → клипы. Лежит в Resources/SoundLibrary — AudioManager находит её сам.

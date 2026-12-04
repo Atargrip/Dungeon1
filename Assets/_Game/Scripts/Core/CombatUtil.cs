@@ -104,7 +104,7 @@ namespace DungeonJam
                 if (h == null || h.IsDead || h.team == myTeam || !h.Targetable) continue;
                 Vector3 d = h.transform.position - pos;
                 d.y = 0f;
-                float sq = d.sqrMagnitude;
+                float sq = d.sqrMagnitude * h.AggroDistanceMul * h.AggroDistanceMul;
                 if (sq < bestSq)
                 {
                     bestSq = sq;

@@ -258,7 +258,7 @@ MonoBehaviour:
   - id: 39
     clips:
     - {fileID: 8300000, guid: a411d93797049b0488152805bf662993, type: 3}
-    volume: 0.6
+    volume: 0.3
     pitchJitter: 0
     cooldown: 0
   - id: 40
@@ -313,3 +313,55 @@ MonoBehaviour:
     volume: 0.5
     pitchJitter: 0.15
     cooldown: 0.06
+  - id: 47
+    clips:
+    - {fileID: 8300000, guid: 4e642d7971b80a4478e23c674721be05, type: 3}
+    - {fileID: 8300000, guid: 46ca914bdd509584fbcb256334298cd0, type: 3}
+    - {fileID: 8300000, guid: f60fb02057b981c40a34590f2ea86487, type: 3}
+    volume: 0.45
+    pitchJitter: 0.1
+    cooldown: 0.6
+  - id: 51
+    clips:
+    - {fileID: 8300000, guid: 354257f6ab3585f4da269e58c011ba1b, type: 3}
+    - {fileID: 8300000, guid: f48129fe37fa01a4aa4922733add64ab, type: 3}
+    volume: 0.45
+    pitchJitter: 0.1
+    cooldown: 0.6
+  - id: 48
+    clips:
+    - {fileID: 8300000, guid: a0d65177a3e461141a702ba00a34debf, type: 3}
+    - {fileID: 8300000, guid: 28ddf55e90a66cd44b0fdcbda4cc3262, type: 3}
+    - {fileID: 8300000, guid: 4ff00e5cc3b1e684e93317a32568946d, type: 3}
+    volume: 0.4
+    pitchJitter: 0.12
+    cooldown: 0.25
+  - id: 49
+    clips:
+    - {fileID: 8300000, guid: 54dd5ef5e87e2b34dbd42f8adf025db7, type: 3}
+    - {fileID: 8300000, guid: 51bd3f4d4f9aa044caef7ca290e69302, type: 3}
+    - {fileID: 8300000, guid: 83ae2ed91018fc543910c46697caafd6, type: 3}
+    volume: 0.3
+    pitchJitter: 0.1
+    cooldown: 0.2
+  - id: 50
+    clips:
+    - {fileID: 8300000, guid: 863cc9b6f68e2d44f9f891264d72b048, type: 3}
+    - {fileID: 8300000, guid: 527d6b64b51b3364484e9b2d8692bcb4, type: 3}
+    volume: 0.25
+    pitchJitter: 0.1
+    cooldown: 0.3
+  - id: 52
+    clips:
+    - {fileID: 8300000, guid: 51319262810008849b36952fb89cb89b, type: 3}
+    - {fileID: 8300000, guid: 73ab458758398354d811c38ed871ae60, type: 3}
+    volume: 0.4
+    pitchJitter: 0.08
+    cooldown: 0.8
+  - id: 53
+    clips:
+    - {fileID: 8300000, guid: a67fc6fbffaeea2428730b2a4082ab0b, type: 3}
+    - {fileID: 8300000, guid: dfb8164bec9c574449a6bac7f89ac09f, type: 3}
+    volume: 0.35
+    pitchJitter: 0.1
+    cooldown: 0.3

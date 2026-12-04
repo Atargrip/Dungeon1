@@ -46,6 +46,8 @@ namespace DungeonJam
         public GameObject arenaTable;
         [Tooltip("Кубик d20 (бросается перед боем)")]
         public GameObject dice;
+        [Tooltip("Флюгер на арене: бросок погоды перед боем")]
+        public GameObject weathervane;
         [Tooltip("Карта героя в 3D (падает на доску при призыве). Дочерний объект Face красится в цвет класса")]
         public GameObject cardModel;
         [Tooltip("Модель ГГ в мире")]

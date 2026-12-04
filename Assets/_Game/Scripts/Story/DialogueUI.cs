@@ -34,6 +34,10 @@ namespace DungeonJam
         private Image barkAccent;
         private Image fader;
         private Text caption;
+        private GameObject letter;
+        private Image letterDim, letterPaper;
+        private Text letterTitle, letterBody, letterSign, letterHint;
+        private int bodyMax, barkMax, letterMax; // заданные размеры шрифта — Fit уменьшает от них
         private readonly Queue<Bark> barks = new Queue<Bark>();
         private bool barkRunning;
         private float skipHeld;
@@ -92,12 +96,146 @@ namespace DungeonJam
             barkText = HUD.Txt("Text", bp.rectTransform, "", 25, TextAnchor.MiddleLeft, Color.white);
             HUD.Stretch(barkText.rectTransform, 26f, 6f, 20f, 6f);
             barkPanel.SetActive(false);
+            bodyMax = bodyText.fontSize;
+            barkMax = barkText.fontSize;
+
+            BuildLetter();
 
             // Затемнение и подпись
             fader = HUD.Img("Fader", root, new Color(0f, 0f, 0f, 0f));
             HUD.Stretch(fader.rectTransform, 0f, 0f, 0f, 0f);
             caption = HUD.Txt("Caption", root, "", 46, TextAnchor.MiddleCenter, new Color(0.9f, 0.85f, 0.75f, 0f));
             HUD.Place(caption.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1600f, 200f));
+        }
+
+        // Письмо на пергаменте (Resources/UI/Parchment): затемнение, лист по центру, текст тёмными чернилами.
+        private void BuildLetter()
+        {
+            letterDim = HUD.Img("LetterDim", root, new Color(0.03f, 0.02f, 0.01f, 0f));
+            HUD.Stretch(letterDim.rectTransform, 0f, 0f, 0f, 0f);
+            letter = letterDim.gameObject;
+            letterPaper = HUD.Img("Paper", letterDim.rectTransform, Color.white);
+            letterPaper.sprite = Resources.Load<Sprite>("UI/Parchment");
+            letterPaper.preserveAspect = true;
+            HUD.Place(letterPaper.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 28f), new Vector2(880f, 880f));
+            var ink = new Color(0.27f, 0.15f, 0.07f);
+            var paper = letterPaper.rectTransform;
+            // Поля листа: рамка ~11%, печать занимает правый нижний угол (~30% × 27%).
+            letterTitle = HUD.Txt("Title", paper, "", 26, TextAnchor.UpperLeft, ink);
+            GameFont.MakeTitle(letterTitle, 26);
+            HUD.Stretch(letterTitle.rectTransform, 122f, 115f, 122f, 715f);
+            letterBody = HUD.Txt("Body", paper, "", 30, TextAnchor.UpperLeft, ink);
+            letterBody.lineSpacing = 1f;
+            HUD.Stretch(letterBody.rectTransform, 122f, 172f, 122f, 250f);
+            letterSign = HUD.Txt("Sign", paper, "", 32, TextAnchor.MiddleRight, new Color(0.42f, 0.1f, 0.06f));
+            HUD.Stretch(letterSign.rectTransform, 122f, 665f, 290f, 165f);
+            letterHint = HUD.Txt("Hint", letterDim.rectTransform, "", 24, TextAnchor.LowerCenter, new Color(1f, 0.85f, 0.5f));
+            HUD.Place(letterHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(1400f, 36f), new Vector2(0.5f, 0f));
+            letter.SetActive(false);
+            letterMax = letterBody.fontSize;
+        }
+
+        /// <summary>Письмо на весь экран: лист разворачивается, текст «пишется», A / Enter — дописать и сложить.</summary>
+        public IEnumerator ShowLetter(string title, string body, string signature)
+        {
+            while (IsModalActive) yield return null;
+            IsModalActive = true;
+            var gm = GameManager.Instance;
+            if (gm != null) gm.BeginCutscene();
+            AudioManager.Duck(true);
+            letter.SetActive(true);
+            letterTitle.text = title;
+            letterBody.text = "";
+            GameFont.Fit(letterBody, body, letterMax, 16);
+            letterSign.text = "";
+            letterHint.text = "";
+            var paper = letterPaper.rectTransform;
+            AudioManager.Play(SoundId.UiMove, 0.8f, 0.55f);
+
+            // Разворачивается: из маленького и наклонённого — в ровный лист.
+            for (float t = 0f; t < 0.5f; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / 0.5f);
+                letterDim.color = new Color(0.03f, 0.02f, 0.01f, 0.86f * k);
+                paper.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, k);
+                paper.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-8f, 0f, k));
+                letterPaper.color = new Color(1f, 1f, 1f, k);
+                yield return null;
+            }
+            paper.localScale = Vector3.one;
+            paper.localRotation = Quaternion.identity;
+            letterPaper.color = Color.white;
+
+            skipHeld = 0f;
+            bool skipped = false;
+            float guard = Time.unscaledTime + 0.3f;
+            float shown = 0f;
+            int lastBlip = 0;
+            body = body ?? "";
+            letterHint.text = "A / Enter — дописать      удерживайте Esc / B — пропустить";
+            while (shown < body.Length)
+            {
+                if (UpdateSkip()) { skipped = true; break; }
+                shown += Time.unscaledDeltaTime * charsPerSecond * 1.2f;
+                if (Time.unscaledTime > guard && AdvancePressed()) shown = body.Length;
+                int n = Mathf.Min(body.Length, Mathf.FloorToInt(shown));
+                letterBody.text = body.Substring(0, n);
+                if (n - lastBlip >= 3 && n < body.Length && !char.IsWhiteSpace(body[n - 1]))
+                {
+                    lastBlip = n;
+                    AudioManager.Play(SoundId.TypeBlip, 0.4f, 0.7f);
+                }
+                yield return null;
+            }
+            letterBody.text = body;
+            if (!skipped)
+            {
+                // Подпись проступает чернилами.
+                for (float t = 0f; t < 0.6f; t += Time.unscaledDeltaTime)
+                {
+                    letterSign.text = signature;
+                    var c = letterSign.color;
+                    c.a = t / 0.6f;
+                    letterSign.color = c;
+                    yield return null;
+                }
+                var sc = letterSign.color;
+                sc.a = 1f;
+                letterSign.color = sc;
+                guard = Mathf.Max(guard, Time.unscaledTime + 0.25f);
+                while (true)
+                {
+                    if (UpdateSkip()) break;
+                    letterHint.text = "A / Enter — сложить письмо";
+                    letterHint.color = new Color(1f, 0.85f, 0.5f, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 5f));
+                    if (Time.unscaledTime > guard && AdvancePressed()) break;
+                    yield return null;
+                }
+            }
+            letterHint.text = "";
+            AudioManager.Play(SoundId.UiMove, 0.8f, 0.45f);
+            for (float t = 0f; t < 0.35f; t += Time.unscaledDeltaTime)
+            {
+                float k = 1f - t / 0.35f;
+                letterDim.color = new Color(0.03f, 0.02f, 0.01f, 0.86f * k);
+                paper.localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, k);
+                letterPaper.color = new Color(1f, 1f, 1f, k);
+                SetAlpha(letterTitle, k); SetAlpha(letterBody, k); SetAlpha(letterSign, k);
+                yield return null;
+            }
+            letter.SetActive(false);
+            SetAlpha(letterTitle, 1f); SetAlpha(letterBody, 1f); SetAlpha(letterSign, 1f);
+            skipFill.rectTransform.sizeDelta = new Vector2(0f, 3f);
+            AudioManager.Duck(false);
+            if (gm != null) gm.EndCutscene();
+            IsModalActive = false;
+        }
+
+        private static void SetAlpha(Text t, float a)
+        {
+            var c = t.color;
+            c.a = a;
+            t.color = c;
         }
 
         // ---------------- Диалоги ----------------
@@ -144,6 +282,7 @@ namespace DungeonJam
             {
                 string full = Format(line.text, format) ?? "";
                 speakerText.text = line.speaker;
+                GameFont.Fit(bodyText, full, bodyMax, 16);
                 speakerText.color = line.color;
                 LineShown?.Invoke(line.speaker);
                 accent.color = line.color;
@@ -234,6 +373,7 @@ namespace DungeonJam
                 barkAccent.color = b.color;
                 LineShown?.Invoke(b.speaker);
                 string head = $"<color=#{ColorUtility.ToHtmlStringRGB(b.color)}><b>{b.speaker}:</b></color>  ";
+                GameFont.Fit(barkText, head + b.text, barkMax, 14);
                 float shown = 0f;
                 int lastBlip = 0;
                 while (shown < b.text.Length)

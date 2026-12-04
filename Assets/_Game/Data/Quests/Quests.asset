@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94c4666719fa9b74494a66c48ca66795, type: 3}
+  m_Name: Quests
+  m_EditorClassIdentifier: 
+  quests:
+  - {fileID: 11400000, guid: 3fa0fea4840277c408d8106316893f0a, type: 2}
+  - {fileID: 11400000, guid: 1235a1abf3389a54e9b5ce2c3d97798f, type: 2}
+  - {fileID: 11400000, guid: 983d0d53f6a0e6241bd58ae5f6231300, type: 2}
+  - {fileID: 11400000, guid: a8c815ecdbfcd4b48b62769bf4358ef0, type: 2}
+  - {fileID: 11400000, guid: dee53b5261cff2243a7ee5b10e9bd23f, type: 2}
+  - {fileID: 11400000, guid: 6c8ec1268c86e76478b7c96ed2602c6d, type: 2}
+  - {fileID: 11400000, guid: de3b46c63e42dbd43ba2be8c7c3df967, type: 2}
+  - {fileID: 11400000, guid: 5219aa19292c497438c056da0a39af31, type: 2}
+  - {fileID: 11400000, guid: a05494c0bc659de4ab5d056908931280, type: 2}
+  - {fileID: 11400000, guid: 97d3a3d114eeeae4798542c4aa4ffda0, type: 2}
+  - {fileID: 11400000, guid: 778a378adb3f2ec4c9ef838d9c983eac, type: 2}
+  - {fileID: 11400000, guid: baa0cde1d87f3e141916584b4179ed7e, type: 2}
+  - {fileID: 11400000, guid: d7bf0b7ad9b648b48a1a9a1437ae50f2, type: 2}
+  - {fileID: 11400000, guid: 410dd38fa526fa84787e175eed1bae7e, type: 2}
+  - {fileID: 11400000, guid: e8aed58a6a264424ea3a8b0365b08736, type: 2}

@@ -167,7 +167,7 @@ namespace DungeonJam.Diorama.EditorTools
         private static bool BackdropCovers(int wx, int wz)
         {
             bool sea = wx < 54 && wz < 48;
-            bool hills = wz >= 28 && wz < 144 && wx >= -40 && wx < 84 && !(wx < 4 && wz < 24) && !(wx > 64 && wz < 84);
+            bool hills = wz >= 28 && wz < 144 && wx >= -40 && wx < 128 && !(wx < 4 && wz < 24) && !(wx > 64 && wz < 84);
             return sea || hills;
         }
 

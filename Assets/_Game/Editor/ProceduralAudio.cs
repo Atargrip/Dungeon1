@@ -157,7 +157,7 @@ namespace DungeonJam.EditorTools
             // Погода арен: зацикленные фоны и короткие звуки окружения.
             Music(SoundId.AmbMeadow, 0.5f, _ => AmbMeadow());
             Music(SoundId.AmbCave, 0.55f, _ => AmbCave());
-            Music(SoundId.AmbWind, 0.6f, _ => AmbWind());
+            Music(SoundId.AmbWind, 0.3f, _ => AmbWind());
             Music(SoundId.AmbRain, 0.55f, _ => AmbRain());
             Add(SoundId.Drip, 0.35f, 0.15f, 0.2f, v => Drip(v), v => Drip(v), v => Drip(v));
             Add(SoundId.Thunder, 0.8f, 0.05f, 4f, v => Thunder(v), v => Thunder(v));
@@ -165,6 +165,15 @@ namespace DungeonJam.EditorTools
             Add(SoundId.FootSnow, 0.22f, 0.12f, 0.08f, v => FootSnow(v), v => FootSnow(v), v => FootSnow(v));
             Add(SoundId.Splash, 0.3f, 0.12f, 0.1f, v => Splash(v), v => Splash(v));
             Add(SoundId.DiceHit, 0.5f, 0.15f, 0.06f, v => DiceHit(v), v => DiceHit(v), v => DiceHit(v));
+
+            // Живность карты (громкость по расстоянию задаёт AudioManager.PlayAtDistance).
+            Add(SoundId.Baa, 0.45f, 0.1f, 0.6f, v => Bleat(v, 210f, 8f, 1000f), v => Bleat(v, 240f, 7f, 1100f), v => Bleat(v, 190f, 9f, 900f));
+            Add(SoundId.GoatBleat, 0.45f, 0.1f, 0.6f, v => Bleat(v, 320f, 13f, 1500f), v => Bleat(v, 360f, 15f, 1700f));
+            Add(SoundId.Cluck, 0.4f, 0.12f, 0.25f, v => Cluck(v), v => Cluck(v), v => Cluck(v));
+            Add(SoundId.Chirp, 0.3f, 0.1f, 0.2f, v => Chirp(v), v => Chirp(v), v => Chirp(v));
+            Add(SoundId.BatSqueak, 0.25f, 0.1f, 0.3f, v => BatSqueak(v), v => BatSqueak(v));
+            Add(SoundId.Gull, 0.4f, 0.08f, 0.8f, v => Gull(v), v => Gull(v));
+            Add(SoundId.BirdFlap, 0.35f, 0.1f, 0.3f, v => BirdFlap(v), v => BirdFlap(v));
             return list;
         }
 
@@ -685,11 +694,11 @@ namespace DungeonJam.EditorTools
                 float a2 = 0.5f + 0.5f * Mathf.Sin(w * 3f * t + 1f);
                 b[i] += Mathf.Sin(2f * Mathf.PI * 55f * t) * 0.25f * a1 + Mathf.Sin(2f * Mathf.PI * 82.5f * t) * 0.12f * a2;
             }
-            var wind = new float[b.Length];
-            for (int i = 0; i < wind.Length; i++) wind[i] = Rand(r) * 0.5f;
-            Filter(wind, Pass.Band, t => 450f + 300f * Mathf.Sin(w * 4f * t), 0.5f, true);
-            for (int i = 0; i < wind.Length; i++) wind[i] *= 0.6f + 0.4f * Mathf.Sin(w * 3f * (i / (float)SR) + 2f);
-            Mix(b, wind, 0f, 0.6f);
+            var wind = BrownBed(len, 231, t => 320f + 120f * Gust(w, t), 0.7f);
+            float wmax = 0.0001f;
+            foreach (var x in wind) wmax = Mathf.Max(wmax, Mathf.Abs(x));
+            for (int i = 0; i < wind.Length; i++) wind[i] *= (0.3f + 0.7f * Gust(w, i / (float)SR)) / wmax;
+            Mix(b, wind, 0f, 0.18f);
             for (int i = 0; i < 7; i++)
             {
                 float at = (float)r.NextDouble() * len;
@@ -762,20 +771,67 @@ namespace DungeonJam.EditorTools
             return b;
         }
 
+        // Ветер: «коричневый» шум (низы, без шипения) под мягким lowpass, медленные порывы и тихий узкий свист на пиках.
+        // Раньше был белый шум через почти открытый bandpass — звучал как помехи.
         private static float[] AmbWind()
         {
-            const float len = 20f;
+            const float len = 24f;
             float w = 2f * Mathf.PI / len;
-            var b = Bed(len, 321, Pass.Band, t => 520f + 260f * Mathf.Sin(w * 3f * t) + 120f * Mathf.Sin(w * 7f * t + 1f), 0.35f, 0.8f);
-            var howl = Bed(len, 322, Pass.Band, t => 650f + 180f * Mathf.Sin(w * 2f * t + 2f), 0.08f, 0.5f); // завывание
+            var b = BrownBed(len, 321, t => 380f + 160f * Gust(w, t), 0.7f);
+            var r = new System.Random(322);
+            // Свист: узкий резонанс (q 12), частота плывёт за порывом, слышен только на пиках.
+            var whistle = new float[b.Length];
+            for (int i = 0; i < whistle.Length; i++) whistle[i] = Rand(r);
+            Filter(whistle, Pass.Band, t => 620f + 220f * Gust(w, t), 12f, true);
+            // Шорох: белый шум, дважды через lowpass ~900 Гц (−24 дБ/окт) — «шшш» порыва без верхнего шипения.
+            var whoosh = new float[b.Length];
+            for (int i = 0; i < whoosh.Length; i++) whoosh[i] = Rand(r);
+            Filter(whoosh, Pass.Low, t => 650f + 450f * Gust(w, t), 0.7f, true);
+            Filter(whoosh, Pass.Low, t => 900f, 0.7f, true);
+            float bm = Peak(b), wm = Peak(whoosh), sm = Peak(whistle);
             for (int i = 0; i < b.Length; i++)
             {
                 float t = i / (float)SR;
-                b[i] = b[i] * (0.55f + 0.45f * Mathf.Sin(w * 2f * t)) + howl[i] * (0.4f + 0.6f * Mathf.Max(0f, Mathf.Sin(w * 3f * t + 0.5f)));
+                float g = Gust(w, t);
+                b[i] = b[i] / bm * (0.3f + 0.7f * g) + whoosh[i] / wm * 0.6f * g * g + whistle[i] / sm * 0.04f * g * g * g;
             }
-            var rumble = Bed(len, 323, Pass.Low, _ => 120f, 0.7f, 0.6f);
-            Mix(b, rumble, 0f, 0.5f);
-            Reverb(b, 0.3f, 0.75f, true);
+            Reverb(b, 0.12f, 0.6f, true);
+            return b;
+        }
+
+        private static float Peak(float[] b)
+        {
+            float m = 0.0001f;
+            foreach (var x in b) m = Mathf.Max(m, Mathf.Abs(x));
+            return m;
+        }
+
+        /// <summary>Сила порыва 0..1: плавные «вдохи» 4–8 с, бесшовно на длине петли (целые периоды).</summary>
+        private static float Gust(float w, float t)
+        {
+            float g = 0.5f + 0.28f * Mathf.Sin(w * 3f * t) + 0.16f * Mathf.Sin(w * 5f * t + 1.3f) + 0.06f * Mathf.Sin(w * 11f * t + 0.4f);
+            g = Mathf.Clamp01(g);
+            return g * g * (3f - 2f * g);
+        }
+
+        /// <summary>Бесшовный «коричневый» шум (интеграл белого с утечкой) под lowpass — мягкий гул без верхов.</summary>
+        private static float[] BrownBed(float len, int seed, Func<float, float> cutoff, float q)
+        {
+            var b = Buf(len);
+            var r = new System.Random(seed);
+            float acc = 0f;
+            for (int p = 0; p < 2; p++)               // второй проход — чтобы конец петли совпал с началом
+            for (int i = 0; i < b.Length; i++)
+            {
+                acc = acc * 0.996f + Rand(r) * 0.06f;
+                if (p == 1) b[i] = acc;
+            }
+            Filter(b, Pass.Low, cutoff, q, true);
+            Filter(b, Pass.High, _ => 90f, 0.7f, true);   // инфрабас не слышен, но съедает громкость
+            float mean = 0f;
+            foreach (var x in b) mean += x;
+            mean /= b.Length;
+            for (int i = 0; i < b.Length; i++) b[i] -= mean;
             return b;
         }
 
@@ -847,6 +903,86 @@ namespace DungeonJam.EditorTools
             Noise(b, 0f, 0.06f, 0.8f, 0.0005f, 0.012f, Pass.Band, _ => 1800f + v * 500f, 1.5f, r);
             ToneW(b, 0f, 0.12f, 900f + v * 230f, Wave.Tri, 0.35f, 0.0005f, 0.03f);
             ToneW(b, 0f, 0.12f, 1530f + v * 310f, Wave.Sine, 0.2f, 0.0005f, 0.02f);
+            return b;
+        }
+
+        // =====================================================================
+        // Живность
+        // =====================================================================
+        /// <summary>Блеяние: пилообразный тон с дрожью (tremolo) через полосовой фильтр — «бе-е-е».</summary>
+        private static float[] Bleat(int v, float f, float tremolo, float formant)
+        {
+            var b = Buf(0.9f);
+            float dur = 0.55f + v * 0.08f;
+            Tone(b, 0f, dur, t => f * (1f + 0.04f * Mathf.Sin(2f * Mathf.PI * 5f * t) - 0.08f * t), Wave.Saw, 0.7f, 0.04f, 0.6f);
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)SR;
+                b[i] *= 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * tremolo * t);
+            }
+            var dry = (float[])b.Clone();
+            Filter(b, Pass.Band, _ => formant, 1.1f);
+            Mix(b, dry, 0f, 0.15f);
+            Reverb(b, 0.15f, 0.5f, false);
+            return b;
+        }
+
+        private static float[] Cluck(int v)
+        {
+            var b = Buf(0.6f);
+            int n = 2 + v % 2;
+            for (int k = 0; k < n; k++)
+            {
+                float at = k * (0.11f + v * 0.02f);
+                float f = 560f + v * 40f + (k == n - 1 && v == 2 ? 240f : 0f);
+                Tone(b, at, 0.07f, t => f * (1f - 2.5f * t), Wave.Square, 0.5f, 0.003f, 0.03f);
+            }
+            Filter(b, Pass.Band, _ => 1300f, 0.9f);
+            return b;
+        }
+
+        private static float[] Chirp(int v)
+        {
+            var b = Buf(0.5f);
+            int n = 2 + v;
+            float f0 = 3000f + v * 400f;
+            for (int k = 0; k < n; k++)
+            {
+                float at = k * 0.075f;
+                float f = f0 * (1f + 0.08f * (k % 2));
+                Tone(b, at, 0.055f, t => f * (1f + 6f * t), Wave.Sine, 0.4f, 0.003f, 0.03f);
+            }
+            Reverb(b, 0.12f, 0.4f, false);
+            return b;
+        }
+
+        private static float[] BatSqueak(int v)
+        {
+            var b = Buf(0.35f);
+            for (int k = 0; k < 3; k++)
+                Tone(b, k * 0.07f, 0.03f, t => (6400f + v * 700f) * (1f - 8f * t), Wave.Sine, 0.35f, 0.002f, 0.015f);
+            Reverb(b, 0.4f, 0.8f, false);
+            return b;
+        }
+
+        /// <summary>Чайка: протяжное «кии-оу» с падением высоты и пара коротких «ха».</summary>
+        private static float[] Gull(int v)
+        {
+            var b = Buf(1.1f);
+            Tone(b, 0f, 0.42f, t => Mathf.Lerp(1500f + v * 120f, 950f, t / 0.42f), Wave.Saw, 0.5f, 0.02f, 0.3f);
+            for (int k = 0; k < 2 + v; k++)
+                Tone(b, 0.5f + k * 0.14f, 0.09f, t => 1250f - 900f * t, Wave.Saw, 0.35f, 0.005f, 0.05f);
+            Filter(b, Pass.Band, _ => 1800f, 0.7f);
+            Reverb(b, 0.25f, 0.7f, false);
+            return b;
+        }
+
+        private static float[] BirdFlap(int v)
+        {
+            var b = Buf(0.5f);
+            var r = new System.Random(390 + v);
+            for (int k = 0; k < 4 + v; k++)
+                Noise(b, k * 0.065f, 0.05f, 0.8f - k * 0.1f, 0.004f, 0.02f, Pass.Band, _ => 700f + (float)r.NextDouble() * 300f, 0.8f, r);
             return b;
         }
 

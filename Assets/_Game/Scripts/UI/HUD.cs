@@ -52,6 +52,8 @@ namespace DungeonJam
         // Меню.
         private GameObject setupPanel, levelPanel, rewardPanel, deckPanel, shopPanel;
         private RectTransform setupDeckRow, setupFoeRow, deckGrid, rewardRow, shopList;
+        private Text setupPet, petName, petLevel;
+        private RectTransform petPanel, petHpFill, petXpFill;
         private Text setupTitle, setupControllers, setupFoeInfo, levelTitle, levelInfo, deckInfo, shopHint, shopGold;
         private readonly List<CardView> setupCards = new List<CardView>();
         private readonly List<CardView> setupFoes = new List<CardView>();
@@ -121,7 +123,8 @@ namespace DungeonJam
             Place(goldDeltaText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(300f, 40f));
 
             // Регион / соперник — слева сверху.
-            regionText = Txt("Region", root, "", 30, TextAnchor.UpperLeft, Parchment);
+            regionText = Txt("Region", root, "", 22, TextAnchor.UpperLeft, Parchment);
+            GameFont.MakeTitle(regionText, 22);
             Place(regionText.rectTransform, new Vector2(0f, 1f), new Vector2(28f, -22f), new Vector2(760f, 90f), new Vector2(0f, 1f));
             mobsText = Txt("Mobs", root, "", 22, TextAnchor.UpperRight, new Color(0.9f, 0.6f, 0.6f));
             Place(mobsText.rectTransform, new Vector2(1f, 1f), new Vector2(-28f, -300f), new Vector2(500f, 30f), new Vector2(1f, 1f));
@@ -131,6 +134,7 @@ namespace DungeonJam
             Place(hintText.rectTransform, new Vector2(1f, 0f), new Vector2(-24f, 18f), new Vector2(900f, 60f), new Vector2(1f, 0f));
 
             BuildBag();
+            BuildPetPanel();
 
             playerRow = NewRect("PlayerCards", root);
             Place(playerRow, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(10f, 10f), new Vector2(0.5f, 0f));
@@ -174,11 +178,52 @@ namespace DungeonJam
             }
         }
 
+        /// <summary>Питомец в бою: имя, уровень, здоровье (над сумкой слева внизу).</summary>
+        private void BuildPetPanel()
+        {
+            petPanel = Img("PetPanel", root, PanelColor).rectTransform;
+            Place(petPanel, new Vector2(0f, 0f), new Vector2(18f, 122f), new Vector2(330f, 78f), new Vector2(0f, 0f));
+            petName = Txt("Name", petPanel, "", 22, TextAnchor.UpperLeft, Parchment);
+            Place(petName.rectTransform, new Vector2(0f, 1f), new Vector2(10f, -6f), new Vector2(230f, 28f), new Vector2(0f, 1f));
+            petLevel = Txt("Level", petPanel, "", 20, TextAnchor.UpperRight, GoldColor);
+            Place(petLevel.rectTransform, new Vector2(1f, 1f), new Vector2(-10f, -7f), new Vector2(110f, 28f), new Vector2(1f, 1f));
+            var hpBg = Img("HpBg", petPanel, new Color(0.08f, 0.06f, 0.06f, 0.95f)).rectTransform;
+            Place(hpBg, new Vector2(0f, 0f), new Vector2(10f, 20f), new Vector2(310f, 18f), new Vector2(0f, 0f));
+            petHpFill = Img("HpFill", hpBg, new Color(0.45f, 0.85f, 0.4f)).rectTransform;
+            petHpFill.anchorMin = Vector2.zero; petHpFill.anchorMax = Vector2.one; petHpFill.pivot = new Vector2(0f, 0.5f);
+            petHpFill.offsetMin = petHpFill.offsetMax = Vector2.zero;
+            var xpBg = Img("XpBg", petPanel, new Color(0.08f, 0.06f, 0.06f, 0.95f)).rectTransform;
+            Place(xpBg, new Vector2(0f, 0f), new Vector2(10f, 8f), new Vector2(310f, 6f), new Vector2(0f, 0f));
+            petXpFill = Img("XpFill", xpBg, new Color(0.5f, 0.75f, 1f)).rectTransform;
+            petXpFill.anchorMin = Vector2.zero; petXpFill.anchorMax = Vector2.one; petXpFill.pivot = new Vector2(0f, 0.5f);
+            petXpFill.offsetMin = petXpFill.offsetMax = Vector2.zero;
+            petPanel.gameObject.SetActive(false);
+        }
+
+        private void UpdatePetPanel(bool show)
+        {
+            var pet = show && battle != null ? battle.BattlePet : null;
+            petPanel.gameObject.SetActive(pet != null && pet.Def != null);
+            if (pet == null || pet.Def == null) return;
+            var actor = battle.PetActor;
+            bool down = actor == null || actor.AI == null || actor.AI.IsDead;
+            float hp = down ? 0f : actor.Health.Normalized;
+            string col = ColorUtility.ToHtmlStringRGB(RarityInfo.Color(pet.Def.rarity));
+            petName.text = down && gm.State == GameState.Playing
+                ? $"<color=#{col}>{pet.Name}</color> <size=16><color=#ff8877>выбыл</color></size>"
+                : $"<color=#{col}>{pet.Name}</color>";
+            petLevel.text = $"ур. {pet.level}";
+            petHpFill.anchorMax = new Vector2(Mathf.Clamp01(hp), 1f);
+            petHpFill.GetComponent<Image>().color = Color.Lerp(new Color(0.9f, 0.3f, 0.25f), new Color(0.45f, 0.85f, 0.4f), hp);
+            petXpFill.anchorMax = new Vector2(pet.XpNormalized, 1f);
+        }
+
         private GameObject Overlay(string name, string title, out Text titleText, float alpha = 0.78f)
         {
             var panel = Img(name, root, new Color(0.02f, 0.015f, 0.03f, alpha)).gameObject;
             Stretch((RectTransform)panel.transform, 0f, 0f, 0f, 0f);
-            titleText = Txt("Title", panel.transform, title, 60, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.4f));
+            titleText = Txt("Title", panel.transform, title, 46, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.4f));
+            GameFont.MakeTitle(titleText, 46);
             Place(titleText.rectTransform, new Vector2(0.5f, 0.92f), Vector2.zero, new Vector2(1600f, 90f));
             panel.SetActive(false);
             return panel;
@@ -197,7 +242,9 @@ namespace DungeonJam
             setupFoeRow = NewRect("FoeRow", t);
             Place(setupFoeRow, new Vector2(1f, 0.5f), new Vector2(-80f, 60f), new Vector2(10f, 10f), new Vector2(1f, 0.5f));
             setupControllers = Txt("Controllers", t, "", 26, TextAnchor.MiddleCenter, Color.white);
-            Place(setupControllers.rectTransform, new Vector2(0.5f, 0.2f), Vector2.zero, new Vector2(1700f, 80f));
+            Place(setupControllers.rectTransform, new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(1700f, 80f));
+            setupPet = Txt("Pet", t, "", 26, TextAnchor.MiddleCenter, Color.white);
+            Place(setupPet.rectTransform, new Vector2(0.5f, 0.155f), Vector2.zero, new Vector2(1700f, 40f));
             var hint = Txt("Hint", t, "←/→ — карта  ·  Enter / A — взять или убрать  ·  Tab / Y — бросить кости и начать",
                 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
             Place(hint.rectTransform, new Vector2(0.5f, 0.1f), Vector2.zero, new Vector2(1700f, 40f));
@@ -226,7 +273,7 @@ namespace DungeonJam
 
         private void BuildRewardPanel()
         {
-            rewardPanel = Overlay("CardReward", "РЕДКАЯ КАРТА — ВЫБЕРИТЕ ОДНУ", out _);
+            rewardPanel = Overlay("CardReward", BattleManager.DefaultRewardTitle, out rewardTitle);
             rewardRow = NewRect("Row", rewardPanel.transform);
             Place(rewardRow, new Vector2(0.5f, 0.52f), Vector2.zero, new Vector2(10f, 10f));
             var hint = Txt("Hint", rewardPanel.transform, "←/→ — выбор  ·  Enter / A — забрать карту", 24, TextAnchor.MiddleCenter, new Color(0.75f, 0.75f, 0.8f));
@@ -441,13 +488,17 @@ namespace DungeonJam
             // Регион / соперник.
             if (inBattle) regionText.text = $"<size=22><color=#aaaaaa>Партия против</color></size>\n{battle.Trainer.displayName}" +
                                             (string.IsNullOrEmpty(battle.Trainer.title) ? "" : $" <size=22><color=#aaaaaa>· {battle.Trainer.title}</color></size>");
+            else if (AtticScene.Instance != null && gm.Hero != null && gm.Hero.gameObject.activeSelf
+                     && Vector3.Distance(gm.Hero.transform.position, AtticScene.Instance.transform.position) < 60f)
+                regionText.text = "Чердак отцовского дома";
             else regionText.text = gm.Region >= 0 && gm.regionNames != null && gm.Region < gm.regionNames.Length ? gm.regionNames[gm.Region] : "";
 
-            bool menus = st == GameState.BattleSetup || st == GameState.LevelUp || st == GameState.CardReward || st == GameState.Deck || st == GameState.Shop;
+            bool menus = st == GameState.BattleSetup || st == GameState.LevelUp || st == GameState.CardReward || st == GameState.Deck || st == GameState.Shop || st == GameState.Journal || st == GameState.Map;
             bagRect.gameObject.SetActive(!menus && (st == GameState.Overworld || st == GameState.Playing || st == GameState.BattleIntro));
             UpdateBag(inBattle);
             UpdateHint(st, inBattle);
             UpdateBattleCards(inBattle && (st == GameState.Playing || st == GameState.BattleIntro || st == GameState.BattleEnd || st == GameState.Cutscene));
+            UpdatePetPanel(inBattle && (st == GameState.Playing || st == GameState.BattleEnd));
 
             UpdateSetup(st == GameState.BattleSetup && inBattle);
             UpdateLevelUp(st == GameState.LevelUp);
@@ -459,7 +510,7 @@ namespace DungeonJam
         private void UpdateHint(GameState st, bool inBattle)
         {
             string h = "";
-            if (st == GameState.Overworld) h = "WASD / стик — идти  ·  E / X — говорить  ·  Tab / Y — колода";
+            if (st == GameState.Overworld) h = "WASD / стик — идти  ·  E / X — говорить  ·  Tab / Y — колода  ·  J / Select — задания";
             else if (st == GameState.Playing && inBattle) h = "ЛКМ / RT — атака  ·  ПКМ, Q / LB — умение  ·  Пробел / A — рывок";
             hintText.text = h;
         }
@@ -584,6 +635,16 @@ namespace DungeonJam
                 ? $"<color=#7CFC7C>{battle.SecondInput.DisplayName}</color> <size=20>(Esc / B на нём — отдать ИИ)</size>"
                 : "<color=#aaaaaa>ИИ</color> <size=20>(второй контроллер: Enter / A — взять героя)</size>";
             setupControllers.text = $"Герой 1: <b>{first2}</b>     ·     Герой 2: {second}";
+            var pet = battle.BattlePet;
+            if (gm.Pets.Count == 0) setupPet.text = "<color=#888888>Питомцев пока нет</color>";
+            else
+            {
+                string petLabel = pet != null && pet.Def != null
+                    ? $"<color=#{ColorUtility.ToHtmlStringRGB(RarityInfo.Color(pet.Def.rarity))}><b>{pet.Name}</b></color> · ур. {pet.level}" +
+                      $"  <size=20><color=#bbbbbb>{pet.Def.traitText}</color></size>"
+                    : "<color=#aaaaaa>без питомца</color>";
+                setupPet.text = $"Питомец: {petLabel}   <size=20><color=#999999>(LB / F — сменить)</color></size>";
+            }
         }
 
         // ---------------- Повышение уровня ----------------
@@ -594,6 +655,9 @@ namespace DungeonJam
             var card = battle.LevelUpQueue[0];
             FillStatic(levelCard, card, null, true, false);
             levelTitle.text = $"{card.Name.ToUpper()} — УРОВЕНЬ {card.level}";
+            if (card.Class != null && card.Class.weaponFamily == WeaponFamily.Bow && card.level >= PlayerCombat.MagicArrowLevel)
+                levelTitle.text += "\n<size=60%><color=#7FD8FF>Магические стрелы: рикошет к ещё "
+                                   + PlayerCombat.MagicArrowRicochets + " врагам</color></size>";
             string[] body =
             {
                 $"+{HeroCard.DamagePerPoint * 100f:0}% урона атак и умений   <color=#aaaaaa>(сейчас {card.dmgPts})</color>",
@@ -613,10 +677,13 @@ namespace DungeonJam
         }
 
         // ---------------- Награда босса ----------------
+        private Text rewardTitle;
+
         private void UpdateReward(bool show)
         {
             rewardPanel.SetActive(show);
             if (!show) { rewardBuiltCount = -1; return; }
+            if (rewardTitle != null && rewardTitle.text != battle.RewardTitle) rewardTitle.text = battle.RewardTitle;
             var list = battle.RewardChoices;
             if (rewardBuiltCount != list.Count)
             {
@@ -663,7 +730,25 @@ namespace DungeonJam
             var cur = gm.DeckCursor < gm.Deck.Count ? gm.Deck[gm.DeckCursor] : null;
             string spend = cur != null && cur.unspent > 0 ? "Enter / A — вложить очки  ·  " : "";
             deckInfo.text = $"Карт: {gm.Deck.Count}  ·  ←/→ — листать  ·  {spend}Tab / Esc — закрыть\n" +
-                            "<size=20><color=#aaaaaa>Опыт получают только карты, участвовавшие в партии. Новые карты — у торговца и от боссов регионов.</color></size>";
+                            "<size=20><color=#aaaaaa>Опыт получают только карты, участвовавшие в партии. Новые карты — у торговца и от боссов регионов.</color></size>" +
+                            PetsLine();
+        }
+
+        private string PetsLine()
+        {
+            if (gm.Pets.Count == 0) return "";
+            sb.Clear();
+            sb.Append("\n<size=22>Питомцы: ");
+            for (int i = 0; i < gm.Pets.Count; i++)
+            {
+                var p = gm.Pets[i];
+                if (i > 0) sb.Append("  ·  ");
+                string col = p.Def != null ? ColorUtility.ToHtmlStringRGB(RarityInfo.Color(p.Def.rarity)) : "ffffff";
+                sb.Append($"<color=#{col}>{p.Name}</color> ур. {p.level}");
+                if (p.petId == gm.ActivePetId) sb.Append(" <color=#FFD966>(в бой)</color>");
+            }
+            sb.Append("</size>");
+            return sb.ToString();
         }
 
         // ---------------- Лавка ----------------
@@ -746,7 +831,7 @@ namespace DungeonJam
             var t = NewRect(name, parent).gameObject.AddComponent<Text>();
             t.font = GameFont.Get();
             t.text = text;
-            t.fontSize = size;
+            t.fontSize = GameFont.Size(size);
             t.alignment = anchor;
             t.color = color;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;

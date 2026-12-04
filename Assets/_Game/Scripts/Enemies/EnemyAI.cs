@@ -78,6 +78,12 @@ namespace DungeonJam
         }
 
         public Team Team => team;
+        /// <summary>Временный множитель урона (особенности питомцев: стая, хищник).</summary>
+        public float BonusDamageMul { get; set; } = 1f;
+        /// <summary>Цель, за которой гонится ИИ (для питомца — чтобы особенности знали, кого бьют).</summary>
+        public Health Target => target;
+        /// <summary>Попадание этого бойца (питомцы вешают свои особенности).</summary>
+        public event System.Action<Health, DamageInfo> DealtDamage;
 
         public void Setup(EnemyDefinition def, float healthMultiplier, float dmgMultiplier, Team side = Team.Enemy)
         {
@@ -177,6 +183,7 @@ namespace DungeonJam
         /// <summary>Враг попал по цели — элитные эффекты.</summary>
         public void OnDealtDamage(Health target, DamageInfo info)
         {
+            DealtDamage?.Invoke(target, info);
             if (Elite == EliteAffix.Vampiric) health.Heal(info.amount * 0.6f, false);
             if (Elite == EliteAffix.Burning && !target.IsDead)
                 StatusEffects.Of(target).ApplyBurn(definition.damage * damageMultiplier * 0.3f, 3f, null);
@@ -334,7 +341,7 @@ namespace DungeonJam
         private void PerformAttack()
         {
             attackCooldownTimer = definition.attackCooldown / Mathf.Max(0.2f, BattleModifiers.For(team).attackSpeedMul);
-            float dmg = definition.damage * damageMultiplier * (IsElite ? 1.3f : 1f);
+            float dmg = definition.damage * damageMultiplier * BonusDamageMul * (IsElite ? 1.3f : 1f);
             Vector3 fwd = transform.forward;
 
             if (definition.ranged && definition.projectilePrefab != null)
@@ -355,7 +362,8 @@ namespace DungeonJam
                     VFX.Ring(transform.position, range, new Color(3f, 0.4f, 0.2f), 0.35f);
                     Juice.Shake(0.3f, 0.2f);
                 }
-                else VFX.Slash(transform.position + Vector3.up * 0.9f, fwd, definition.attackRange, new Color(2.5f, 0.3f, 0.2f));
+                else VFX.Slash(transform.position + Vector3.up * 0.9f, fwd, definition.attackRange,
+                    team == Team.Player ? new Color(0.5f, 1.6f, 2.6f) : new Color(2.5f, 0.3f, 0.2f));
             }
         }
 
@@ -421,7 +429,7 @@ namespace DungeonJam
                 return;
             }
             telegraphShown = true;
-            telegraphBlock.SetColor(EmissionId, new Color(2.5f, 0.35f, 0.1f) * (k * 0.6f));
+            telegraphBlock.SetColor(EmissionId, (team == Team.Player ? new Color(0.4f, 1.2f, 2.5f) : new Color(2.5f, 0.35f, 0.1f)) * (k * 0.6f));
             foreach (var r in visualRenderers) if (r) r.SetPropertyBlock(telegraphBlock);
         }
 
@@ -441,6 +449,11 @@ namespace DungeonJam
             if (definition.isBoss) AudioManager.PlayAt(SoundId.BossRoar, transform.position, 1f, 0.8f);
             Juice.Sparks(transform.position + Vector3.up, IsElite ? EliteInfo.Color(Elite) : new Color(0.9f, 0.85f, 0.75f), IsElite ? 30 : 12, 7f);
             if (IsElite || definition.isBoss) Juice.HitStop(0.07f);
+            // Модель разлетается на воксели её цветов.
+            var palette = PixelFx.PaletteOf(visual != null ? visual.gameObject : gameObject);
+            int chunks = definition.isBoss ? 60 : IsElite ? 36 : 22;
+            PixelFx.Chunks(transform.position + Vector3.up * 0.8f, palette, chunks, definition.isBoss ? 7f : 5f, definition.isBoss ? 0.26f : 0.18f);
+            PixelFx.Smoke(transform.position + Vector3.up * 0.4f, 5, 0.3f, new Color(0.55f, 0.52f, 0.5f));
             if (Elite == EliteAffix.Explosive) DelayedExplosion.Spawn(transform.position, definition.damage * damageMultiplier * 2f, 3.5f);
             if (BattleManager.Instance != null) BattleManager.Instance.OnMobKilled(this);
             StartCoroutine(DeathRoutine());

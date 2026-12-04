@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32b17901d939b2d499d0883d939c893c, type: 3}
+  m_Name: Pet_Dog
+  m_EditorClassIdentifier: 
+  displayName: "\u0421\u043E\u0431\u0430\u043A\u0430"
+  rarity: 0
+  prefab: {fileID: 8491446250821713967, guid: 08b25be2a265b0142a3ba4bd7ab8b18e, type: 3}
+  traitText: "\u0412\u0435\u0440\u043D\u0430\u044F: \u0437\u0430\u043B\u0438\u0437\u044B\u0432\u0430\u0435\u0442
+    \u0440\u0430\u043D\u044B, \u0435\u0441\u043B\u0438 \u0435\u0451 \u043D\u0435
+    \u0442\u0440\u043E\u0433\u0430\u044E\u0442"
+  trait: 1
+  color: {r: 0.85, g: 0.6, b: 0.35, a: 1}
+  maxHealth: 70
+  damage: 6
+  moveSpeed: 6.2
+  attackRange: 1.4
+  attackArc: 120
+  attackCooldown: 0.9
+  telegraphTime: 0.22
+  ranged: 0
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 13
+  preferredDistance: 6

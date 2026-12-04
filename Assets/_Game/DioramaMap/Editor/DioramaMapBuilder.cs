@@ -16,8 +16,16 @@ namespace DungeonJam.Diorama.EditorTools
     /// </summary>
     public static class DioramaMapBuilder
     {
-        public const int Width = 64;
+        public const int Width = 97;
         public const int Depth = 50;
+        /// <summary>
+        /// На сколько клеток горы сдвинуты на восток относительно первой версии карты (луг стал шире).
+        /// Используется и задником (DioramaBackdropBuilder), и заделкой щелей (DioramaGapFiller).
+        /// </summary>
+        public const int Shift = 25;
+        public const float ShiftM = Shift * DioramaTerrainBaker.CellSize;
+        /// <summary>Версия раскладки карты. Сохранения со старой раскладкой не восстанавливают позицию ГГ.</summary>
+        public const int LayoutVersion = 2;
         public const string MapPrefabPath = RootDir + "/Prefabs/MapDiorama.prefab";
         public const string ScenePath = "Assets/_Game/Scenes/MapDiorama.unity";
         public const string VolumePath = RenderDir + "/DioramaVolumeProfile.asset";
@@ -36,6 +44,7 @@ namespace DungeonJam.Diorama.EditorTools
 
             var grid = BuildGrid();
             ValidateConnectivity(grid, 13, 15);
+            ValidateGates(grid, 13, 15);
 
             var root = new GameObject("MapDiorama");
             var data = root.AddComponent<DioramaMapData>();
@@ -56,8 +65,11 @@ namespace DungeonJam.Diorama.EditorTools
         }
 
         // =====================================================================
-        // Сетка карты 64 × 50 (128 × 100 м)
+        // Сетка карты 97 × 50 (194 × 100 м)
         // =====================================================================
+        /// <summary>Сетка карты для рисунка мини-карты (WorldMapBaker).</summary>
+        public static DioramaCell[,] GridForWorldMap() => BuildGrid();
+
         private static DioramaCell[,] BuildGrid()
         {
             var g = new DioramaCell[Width, Depth];
@@ -175,155 +187,172 @@ namespace DungeonJam.Diorama.EditorTools
             Rect(31, 28, 33, 35, 4, SurfaceKind.GrassLush, BiomeKind.Village);
 
             // ----------------------------------------------------------------
-            // 3. Солнечный луг, руины и каньон с водопадами (Центр)
+            // 3. Река между деревней и лугом и деревянный мост (закрыт, пока не побеждён Староста Борис)
             // ----------------------------------------------------------------
-            Rect(33, 19, 35, 31, 3, SurfaceKind.GrassMeadow, BiomeKind.Meadow);
-            Rect(33, 24, 34, 25, 3, SurfaceKind.Path, BiomeKind.Meadow);
-            Rect(34, 21, 34, 23, 3, SurfaceKind.Path, BiomeKind.Meadow);
-            // Южная поляна с руинами и водопадом в каньон
-            Rect(32, 10, 36, 18, 3, SurfaceKind.GrassMeadow, BiomeKind.Meadow);
-            Rect(33, 14, 34, 18, 3, SurfaceKind.CobbleMoss, BiomeKind.Meadow);
-            Rect(35, 11, 36, 13, 3, SurfaceKind.WaterRiver, BiomeKind.Meadow); // водопад со скалы на восток/юг
+            Rect(33, 0, 35, 47, 2, SurfaceKind.WaterRiver, BiomeKind.Meadow);
+            for (int x = 33; x <= 35; x++)
+            {
+                Cell(x, 24, 3, SurfaceKind.BridgeWood, BiomeKind.Meadow, -4, -1, true);
+                Cell(x, 25, 3, SurfaceKind.BridgeWood, BiomeKind.Meadow, -4, -1, true);
+            }
 
-            // Подъём на предмостовую террасу луга (h=3 -> h=4, на восток +X)
-            Rect(36, 18, 36, 25, 4, SurfaceKind.Paving, BiomeKind.Meadow, -6);
-            Rect(36, 24, 36, 29, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
-            Cell(35, 21, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -4, 1);
-            Cell(35, 22, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -4, 1);
+            // ----------------------------------------------------------------
+            // 4. Зелёный луг (x=36..61): руины, пруд, поля, роща и холм с ветряной мельницей
+            // ----------------------------------------------------------------
+            Rect(36, 2, 61, 29, 3, SurfaceKind.GrassMeadow, BiomeKind.Meadow);
+            Rect(36, 30, 59, 46, 3, SurfaceKind.GrassMeadow, BiomeKind.Meadow); // к северу каньон шире — горы далеко
+            // Дорога: от моста на восток, к руинам на юг, к мельнице на север
+            Rect(36, 24, 46, 25, 3, SurfaceKind.Path, BiomeKind.Meadow);
+            Rect(45, 21, 46, 25, 3, SurfaceKind.Path, BiomeKind.Meadow);
+            Rect(46, 21, 56, 22, 3, SurfaceKind.Path, BiomeKind.Meadow);
+            Rect(41, 13, 42, 23, 3, SurfaceKind.Path, BiomeKind.Meadow);
+            Rect(50, 23, 51, 26, 3, SurfaceKind.Path, BiomeKind.Meadow);
+            // Южная поляна с руинами
+            Rect(38, 5, 46, 12, 3, SurfaceKind.GrassLush, BiomeKind.Meadow);
+            Rect(40, 7, 42, 12, 3, SurfaceKind.CobbleMoss, BiomeKind.Meadow);
+            // Пруд травницы и ручей, срывающийся с южного края диорамы
+            Rect(48, 6, 52, 10, 2, SurfaceKind.WaterRiver, BiomeKind.Meadow);
+            Rect(50, 2, 51, 5, 2, SurfaceKind.WaterRiver, BiomeKind.Meadow);
+            // Северная роща и пшеничные поля
+            Rect(37, 36, 46, 46, 3, SurfaceKind.GrassLush, BiomeKind.Meadow);
+            Rect(39, 42, 42, 45, 4, SurfaceKind.GrassLush, BiomeKind.Meadow); // лесистый пригорок (без подъёма)
+            Rect(44, 31, 50, 37, 3, SurfaceKind.Path, BiomeKind.Meadow);       // пашня под пшеницей
+            // Холм ветряной мельницы (h=4) и терраса у рунного моста (h=4, у каньона дно -6)
+            Rect(52, 25, 57, 32, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
+            Rect(54, 27, 56, 30, 4, SurfaceKind.Paving, BiomeKind.Meadow, -6);
+            Rect(58, 14, 61, 29, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
+            Rect(58, 19, 61, 24, 4, SurfaceKind.Paving, BiomeKind.Meadow, -6);
+            Cell(57, 21, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -6, 1); // дорога → терраса (на восток)
+            Cell(57, 22, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -6, 1);
+            Cell(50, 27, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -6, 0); // дорога → холм мельницы (на север)
+            Cell(51, 27, 4, SurfaceKind.StairStone, BiomeKind.Meadow, -6, 0);
+            Rect(50, 28, 51, 30, 4, SurfaceKind.Path, BiomeKind.Meadow, -6);
 
-            // Каньон-пропасть (x=37..40, глубина baseY=-6) и верхний ручей-водопад над бездной!
-            Rect(37, 25, 40, 33, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
-            Rect(38, 25, 39, 31, 4, SurfaceKind.WaterRiver, BiomeKind.Meadow, -6); // льётся вниз в каньон на z=24!
-
-            // Широкий каменный рунный мост через каньон (x=37..40, z=21..22, h=4)
-            for (int x = 37; x <= 40; x++)
+            // Широкий каменный рунный мост через каньон (x=62..65, z=21..22, h=4) — проход к Пещере Эха
+            for (int x = 62; x <= 65; x++)
             {
                 Cell(x, 21, 4, SurfaceKind.BridgeStone, BiomeKind.Meadow, -6, -1, true);
                 Cell(x, 22, 4, SurfaceKind.BridgeStone, BiomeKind.Meadow, -6, -1, true);
             }
-
-            // Площадь перед входом в пещеру (x=41..44, h=4)
-            Rect(41, 16, 44, 27, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
-            Rect(41, 19, 44, 24, 4, SurfaceKind.Paving, BiomeKind.Meadow, -6);
+            // Площадь перед входом в пещеру (x=66..69, h=4)
+            Rect(66, 16, 69, 27, 4, SurfaceKind.GrassMeadow, BiomeKind.Meadow, -6);
+            Rect(66, 19, 69, 24, 4, SurfaceKind.Paving, BiomeKind.Meadow, -6);
 
             // ----------------------------------------------------------------
-            // 4. Подземная кристальная пещера (плавный вход с факелами -> светящиеся кристаллы)
+            // 5. Пещера Эха (x=70..96): зал у входа, кристальное озеро с двумя мостами, дальний кристальный зал
             // ----------------------------------------------------------------
-            // Входная арка пещеры на x=45, z=21..22 (h=4)
-            Rect(45, 20, 45, 23, 4, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
-            // Скальная стена фасада пещеры вокруг входа (плавный переход от мшистых скал к тёмной породе)
-            for (int z = 16; z <= 29; z++)
+            Rect(70, 20, 70, 23, 4, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6); // входная арка
+            for (int z = 8; z <= 29; z++)
             {
                 if (z >= 20 && z <= 23) continue;
-                int wt = z < 19 ? 6 + (z - 16) : 9;
-                Cell(45, z, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, wt);
+                int wt = z < 16 ? 6 : z < 19 ? 6 + (z - 16) : 9;
+                Cell(70, z, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, wt);
             }
-
-            // Лестница спуска внутрь пещеры (x=46, z=21..22: с h=4 запад -> h=3 восток, подъём на -X = 3)
-            Cell(46, 21, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 3);
-            Cell(46, 22, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 3);
-            // Небольшие выступы вдоль x=46, чтобы стены были цельными
-            Cell(46, 20, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 7);
-            Cell(46, 23, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 8);
-
-            // Основная камера пещеры (x=47..55, z=14..27, h=3)
-            Rect(47, 14, 55, 27, 3, SurfaceKind.CaveFloor, BiomeKind.Cave, -6);
-            // Участки мха и сырого пола
-            Rect(47, 15, 49, 18, 3, SurfaceKind.CaveMoss, BiomeKind.Cave, -6);
-            Rect(48, 23, 49, 26, 3, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
-            Rect(52, 15, 54, 18, 3, SurfaceKind.CaveMoss, BiomeKind.Cave, -6);
-            Rect(52, 22, 54, 25, 3, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
-
-            // Подземное светящееся бирюзовое озеро (h=2) и пещерный водопад, вытекающий из скалы на z=28!
-            Rect(50, 14, 51, 27, 2, SurfaceKind.CaveWater, BiomeKind.Cave, -6);
-
-            // Деревянный шахтный мост через подземное озеро (x=50..51, z=20..21, h=3)
-            for (int x = 50; x <= 51; x++)
+            Rect(71, 8, 94, 27, 3, SurfaceKind.CaveFloor, BiomeKind.Cave, -6);
+            Cell(71, 21, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 3);
+            Cell(71, 22, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 3);
+            Cell(71, 20, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 7);
+            Cell(71, 23, 4, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 8);
+            // Мох и сырые участки
+            Rect(72, 9, 74, 12, 3, SurfaceKind.CaveMoss, BiomeKind.Cave, -6);
+            Rect(73, 24, 76, 26, 3, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
+            Rect(79, 9, 80, 13, 3, SurfaceKind.CaveMoss, BiomeKind.Cave, -6);
+            Rect(85, 9, 87, 14, 3, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
+            Rect(90, 22, 93, 26, 3, SurfaceKind.CaveMoss, BiomeKind.Cave, -6);
+            Rect(89, 9, 92, 12, 3, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
+            // Внутренние каменные гряды (невысокие, чтобы не заслонять обзор) с проходами-развилками
+            for (int z = 8; z <= 27; z++)
             {
-                Cell(x, 20, 3, SurfaceKind.BridgeWood, BiomeKind.Cave, -6, -1, true);
-                Cell(x, 21, 3, SurfaceKind.BridgeWood, BiomeKind.Cave, -6, -1, true);
+                bool gateA = (z >= 10 && z <= 12) || (z >= 21 && z <= 23);
+                bool gateB = (z >= 10 && z <= 12) || (z >= 18 && z <= 20);
+                if (!gateA) Cell(78, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 5 + (z % 3 == 0 ? 1 : 0));
+                if (!gateB) Cell(88, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 5 + (z % 3 == 1 ? 1 : 0));
             }
-
-            // Внешняя открытая кромка пещеры на юге (z=13, низкая, чтобы камера всё видела!)
-            Rect(46, 13, 55, 13, 2, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
-            // Высокие задние стены пещеры (Восток и Север)
-            for (int z = 13; z <= 29; z++)
+            // Подземное светящееся озеро (h=2) с шахтным и кристальным мостами
+            Rect(82, 8, 84, 27, 2, SurfaceKind.CaveWater, BiomeKind.Cave, -6);
+            for (int x = 82; x <= 84; x++)
             {
-                Cell(56, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 9 + (z % 2));
-                Cell(57, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 10);
+                Cell(x, 14, 3, SurfaceKind.BridgeWood, BiomeKind.Cave, -6, -1, true);
+                Cell(x, 15, 3, SurfaceKind.BridgeWood, BiomeKind.Cave, -6, -1, true);
+                Cell(x, 23, 3, SurfaceKind.BridgeStone, BiomeKind.Cave, -6, -1, true);
+                Cell(x, 24, 3, SurfaceKind.BridgeStone, BiomeKind.Cave, -6, -1, true);
             }
-            for (int x = 46; x <= 52; x++)
+            // Низкая южная кромка (камера заглядывает внутрь, но выйти нельзя)
+            for (int x = 70; x <= 96; x++) Cell(x, 7, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 4);
+            // Высокие задние стены (Восток и Север)
+            for (int z = 7; z <= 29; z++)
             {
+                Cell(95, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 9 + (z % 2));
+                Cell(96, z, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 10);
+            }
+            for (int x = 71; x <= 94; x++)
+            {
+                if (x == 86 || x == 87) continue;
                 Cell(x, 28, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 9);
                 Cell(x, 29, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 10);
             }
-            // Углублённый источник пещерного водопада прямо в нише северной стены (z=28, h=5 -> z=27, h=2)
-            Rect(50, 28, 51, 28, 5, SurfaceKind.CaveWater, BiomeKind.Cave, -6);
-            Cell(55, 28, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 8);
-            Cell(55, 29, 3, SurfaceKind.CaveWall, BiomeKind.Cave, -6, -1, true, 8);
-
-            // Подъём к северному выходу из пещеры (x=53..54, z=26..29: h=3 -> 4 -> 5 на север +Z)
-            Cell(53, 26, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
-            Cell(54, 26, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
-            Rect(53, 27, 54, 27, 4, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
-            Cell(53, 28, 5, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
-            Cell(54, 28, 5, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
-            Rect(53, 29, 54, 29, 5, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
+            // Источник пещерного водопада в нише северной стены над озером
+            Rect(82, 28, 84, 28, 5, SurfaceKind.CaveWater, BiomeKind.Cave, -6);
+            // Подъём к северному выходу (x=86..87: h=3 -> 4 -> 5 на север)
+            Cell(86, 26, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
+            Cell(87, 26, 4, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
+            Rect(86, 27, 87, 27, 4, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
+            Cell(86, 28, 5, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
+            Cell(87, 28, 5, SurfaceKind.StairStone, BiomeKind.Cave, -6, 0);
+            Rect(86, 29, 87, 29, 5, SurfaceKind.CaveFloorDamp, BiomeKind.Cave, -6);
 
             // ----------------------------------------------------------------
-            // 5. Плавный выход из пещеры в горную местность (деревянный мост вдоль обрыва -> снежные скалы)
+            // 6. Выход из пещеры в горы: деревянный настил над ущельем -> предгорье
             // ----------------------------------------------------------------
-            // Подвесной деревянный настил через горное ущелье (x=53..54, z=30..33, h=5, проход вдоль Z)
             for (int z = 30; z <= 33; z++)
             {
-                Cell(53, z, 5, SurfaceKind.BridgeWood, BiomeKind.Mountain, -6, -1, false);
-                Cell(54, z, 5, SurfaceKind.BridgeWood, BiomeKind.Mountain, -6, -1, false);
+                Cell(86, z, 5, SurfaceKind.BridgeWood, BiomeKind.Mountain, -6, -1, false);
+                Cell(87, z, 5, SurfaceKind.BridgeWood, BiomeKind.Mountain, -6, -1, false);
             }
+            Rect(83, 34, 87, 35, 5, SurfaceKind.MountainStone, BiomeKind.Mountain, -6);
 
-            // Предгорье: плавный переход камня -> камень со снегом -> чистый снег (h=5)
-            Rect(52, 34, 57, 34, 5, SurfaceKind.MountainStone, BiomeKind.Mountain, -6);
-            Rect(51, 35, 58, 36, 5, SurfaceKind.SnowStone, BiomeKind.Mountain, -6);
-            Rect(52, 37, 56, 37, 5, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(54, 38, 56, 39, 5, SurfaceKind.Paving, BiomeKind.Mountain, -6);
-            Rect(55, 34, 58, 35, 5, SurfaceKind.Snow, BiomeKind.Mountain, -6);
+            // ----------------------------------------------------------------
+            // 7. Вершина Вечного Мороза (бывший горный массив, сдвинут на Shift клеток на восток)
+            // ----------------------------------------------------------------
+            void RectE(int x0, int z0, int x1, int z1, int h, SurfaceKind s) => Rect(x0 + Shift, z0, x1 + Shift, z1, h, s, BiomeKind.Mountain, -6);
+            void StairE(int x, int z, int h, int dir) => Cell(x + Shift, z, h, SurfaceKind.StairStone, BiomeKind.Mountain, -6, dir);
 
-            // Грандиозная горная лестница на запад (x=53..47, z=38..39: h=5 -> 6 -> 7 -> 8)
-            Cell(53, 38, 6, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
-            Cell(53, 39, 6, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
-            Rect(51, 38, 52, 39, 6, SurfaceKind.Paving, BiomeKind.Mountain, -6);
+            // Предгорье: камень -> камень со снегом -> снег (h=5)
+            RectE(52, 34, 57, 34, 5, SurfaceKind.MountainStone);
+            RectE(51, 35, 58, 36, 5, SurfaceKind.SnowStone);
+            RectE(52, 37, 56, 37, 5, SurfaceKind.Snow);
+            RectE(54, 38, 56, 39, 5, SurfaceKind.Paving);
+            RectE(55, 34, 58, 35, 5, SurfaceKind.Snow);
 
-            Cell(50, 38, 7, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
-            Cell(50, 39, 7, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
-            Rect(48, 38, 49, 39, 7, SurfaceKind.SnowStone, BiomeKind.Mountain, -6);
+            // Горная лестница на запад (h=5 -> 6 -> 7 -> 8)
+            StairE(53, 38, 6, 3); StairE(53, 39, 6, 3);
+            RectE(51, 38, 52, 39, 6, SurfaceKind.Paving);
+            StairE(50, 38, 7, 3); StairE(50, 39, 7, 3);
+            RectE(48, 38, 49, 39, 7, SurfaceKind.SnowStone);
+            StairE(47, 38, 8, 3); StairE(47, 39, 8, 3);
 
-            Cell(47, 38, 8, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
-            Cell(47, 39, 8, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 3);
+            // Подпорная стена под плато и ледником
+            RectE(43, 38, 46, 41, 8, SurfaceKind.Snow);
+            RectE(44, 39, 46, 41, 8, SurfaceKind.Paving);
+            RectE(47, 40, 56, 42, 9, SurfaceKind.Snow);
 
-            // Подпорная снежно-каменная стена под горным плато и ледником
-            Rect(43, 38, 46, 41, 8, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(44, 39, 46, 41, 8, SurfaceKind.Paving, BiomeKind.Mountain, -6);
-            Rect(47, 40, 56, 42, 9, SurfaceKind.Snow, BiomeKind.Mountain, -6);
+            // Финальный подъём на вершину (h=8 -> 9 на север)
+            StairE(45, 42, 9, 0); StairE(46, 42, 9, 0);
 
-            // Финальный подъём на вершину горы (z=42, h=8 -> h=9 на север +Z)
-            Cell(45, 42, 9, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 0);
-            Cell(46, 42, 9, SurfaceKind.StairStone, BiomeKind.Mountain, -6, 0);
+            // Снежное плато вершины (h=9) и пики на заднике (h=10..12)
+            RectE(41, 43, 55, 47, 9, SurfaceKind.Snow);
+            RectE(45, 43, 51, 46, 9, SurfaceKind.Paving);
+            RectE(40, 41, 42, 47, 9, SurfaceKind.Snow);
+            RectE(41, 48, 59, 49, 11, SurfaceKind.Snow);
+            RectE(46, 47, 54, 48, 10, SurfaceKind.Snow);
+            RectE(55, 45, 61, 49, 12, SurfaceKind.Snow);
 
-            // Снежное плато вершины (h=9) и высокие пики на заднике (h=10..12)
-            Rect(41, 43, 55, 47, 9, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(45, 43, 51, 46, 9, SurfaceKind.Paving, BiomeKind.Mountain, -6);
-            Rect(40, 41, 42, 47, 9, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(41, 48, 59, 49, 11, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(46, 47, 54, 48, 10, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(55, 45, 61, 49, 12, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-
-            // Горный ледниковый пруд и ледяной водопад в ущелье (x=56..60)
-            Rect(56, 40, 60, 44, 9, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-            Rect(57, 41, 59, 43, 9, SurfaceKind.Ice, BiomeKind.Mountain, -6);
-            Rect(56, 40, 57, 41, 9, SurfaceKind.WaterRiver, BiomeKind.Mountain, -6);
-            // Средний каскад водопада у восточного обрыва
-            Rect(57, 36, 59, 39, 5, SurfaceKind.WaterRiver, BiomeKind.Mountain, -6);
-            Rect(59, 36, 61, 44, 10, SurfaceKind.Snow, BiomeKind.Mountain, -6);
-
+            // Ледниковый пруд и ледяной водопад в ущелье
+            RectE(56, 40, 60, 44, 9, SurfaceKind.Snow);
+            RectE(57, 41, 59, 43, 9, SurfaceKind.Ice);
+            RectE(56, 40, 57, 41, 9, SurfaceKind.WaterRiver);
+            RectE(57, 36, 59, 39, 5, SurfaceKind.WaterRiver);
+            RectE(59, 36, 61, 44, 10, SurfaceKind.Snow);
             // Заделать щели между прямоугольниками рельефа (пропасти под мостами остаются).
             DioramaGapFiller.Fill(g, Width, Depth);
             return g;
@@ -440,81 +469,163 @@ namespace DungeonJam.Diorama.EditorTools
             Put(k.pineB, nature, 28.0f, 5.0f, Y(28, 5), 40f);
             Put(k.oakA, nature, 29.2f, 8.2f, Y(29, 8), 110f);
 
-            // --- Луг, руины и каменный мост через каньон ---
-            Put(k.ruinedArch, structures, 33.5f, 15.0f, 3f, 0f);
-            Put(k.brokenPillar, nature, 32.4f, 12.8f, 3f, 20f);
-            Put(k.brokenPillar, nature, 35.4f, 17.5f, 3f, 110f);
-            Put(k.chest, villageProps, 33.5f, 11.4f, 3f, 0f);
-            Put(k.oakA, nature, 33.4f, 29.2f, 3f, 30f);
-            Put(k.birch, nature, 34.6f, 27.6f, 3f, 150f);
-            Put(k.tallGrass, nature, 33.2f, 20.2f, 3f, 0f);
-            Put(k.flowerPatch, nature, 34.4f, 19.6f, 3f, 45f);
-            Put(k.tallGrass, nature, 38.4f, 29.5f, 4f, 0f);
-            Put(k.oakB, nature, 39.4f, 31.8f, 4f, 80f);
+            // --- Мост через реку на луг ---
+            Put(k.lamp, villageProps, 32.6f, 22.9f, 3f, 90f);
+            Put(k.lamp, villageProps, 36.4f, 26.1f, 3f, 270f);
+            Put(k.bannerRed, structures, 36.3f, 22.9f, 3f, 270f);
+
+            // --- Зелёный луг: руины на юге ---
+            Put(k.ruinedArch, structures, 41.0f, 10.0f, 3f, 0f);
+            Put(k.brokenPillar, nature, 39.4f, 7.8f, 3f, 20f);
+            Put(k.brokenPillar, nature, 43.4f, 11.5f, 3f, 110f);
+            Put(k.brokenPillar, nature, 38.6f, 11.6f, 3f, 250f);
+            Put(k.chest, villageProps, 40.5f, 6.4f, 3f, 0f);
+            Put(k.rockMeadow, nature, 45.2f, 6.2f, 3f, 40f);
+            Put(k.stump, nature, 37.2f, 9.4f, 3f, 0f);
+
+            // Пруд травницы
+            Put(k.bush, nature, 47.4f, 11.4f, 3f, 0f);
+            Put(k.bush, nature, 53.4f, 7.2f, 3f, 70f);
+            Put(k.tallGrass, nature, 47.2f, 6.6f, 3f, 0f);
+            Put(k.tallGrass, nature, 53.2f, 10.6f, 3f, 30f);
+            Put(k.flowerPatch, nature, 46.8f, 9.0f, 3f, 0f);
+            Put(k.birch, nature, 54.6f, 12.4f, 3f, 140f);
+            Put(k.oakA, nature, 55.8f, 5.4f, 3f, 200f);
+
+            // Вдоль дороги
+            Put(k.oakB, nature, 38.2f, 28.4f, 3f, 30f);
+            Put(k.birch, nature, 43.4f, 27.6f, 3f, 150f);
+            Put(k.flowerPatch, nature, 39.4f, 21.4f, 3f, 45f);
+            Put(k.flowerPatch, nature, 48.6f, 19.2f, 3f, 120f);
+            Put(k.tallGrass, nature, 37.4f, 18.8f, 3f, 0f);
+            Put(k.tallGrass, nature, 52.8f, 18.4f, 3f, 60f);
+            Put(k.rockMeadow, nature, 47.8f, 15.6f, 3f, 10f);
+            Put(k.oakA, nature, 53.2f, 15.2f, 3f, 80f);
+            Put(k.bush, nature, 57.2f, 18.2f, 3f, 0f);
+            Put(k.cart, villageProps, 47.6f, 23.6f, 3f, -20f);
+            Put(k.hayBale, villageProps, 49.0f, 24.4f, 3f, 15f);
+
+            // Пшеничные поля и пугало-флюгер
+            for (int x = 44; x <= 50; x += 1)
+                for (int z = 31; z <= 37; z += 1)
+                    if ((x + z) % 4 != 0) Put(k.wheatPatch, villageProps, x, z, 3f, 0f);
+            for (int x = 44; x <= 50; x++) Put(k.fence, villageProps, x, 30.3f, 3f, 0f);
+            Put(k.weathervane, villageProps, 47.0f, 34.0f, 3f, 0f, 1.3f);
+            Put(k.hayBale, villageProps, 51.4f, 35.6f, 3f, 40f);
+            Put(k.hayBale, villageProps, 51.2f, 33.2f, 3f, 10f);
+
+            // Холм с ветряной мельницей Гордея
+            Put(k.windmill, structures, 55.0f, 29.0f, 4f, 270f);
+            Put(k.crate, villageProps, 53.0f, 27.4f, 4f, 15f);
+            Put(k.barrel, villageProps, 53.4f, 30.6f, 4f, 0f);
+            Put(k.fence, villageProps, 52.0f, 25.4f, 4f, 0f);
+            Put(k.fence, villageProps, 53.0f, 25.4f, 4f, 0f);
+            Put(k.flowerPatch, nature, 56.6f, 31.6f, 4f, 0f);
+
+            // Северная роща охотника
+            for (int x = 37; x <= 46; x += 2)
+                for (int z = 37; z <= 46; z += 2)
+                {
+                    if (grid[x, z].h < 0 || ((x * 7 + z * 3) % 5 == 0)) continue;
+                    var tree = ((x + z) % 3 == 0) ? k.pineA : ((x * 3 + z) % 2 == 0) ? k.oakA : k.birch;
+                    Put(tree, nature, x + (Hash(x, z, 41) - 0.5f) * 0.6f, z + (Hash(x, z, 42) - 0.5f) * 0.6f,
+                        Y(x, z), Hash(x, z, 43) * 360f, 0.85f + Hash(x, z, 44) * 0.35f);
+                }
+            Put(k.stump, nature, 47.4f, 40.2f, 3f, 0f);
+            Put(k.rockMeadow, nature, 48.6f, 43.4f, 3f, 70f);
+            for (int x = 50; x <= 58; x += 3)
+                for (int z = 38; z <= 45; z += 3)
+                    Put((x + z) % 2 == 0 ? k.tallGrass : k.flowerPatch, nature, x + Hash(x, z, 51), z + Hash(x, z, 52), 3f, Hash(x, z, 53) * 360f);
+            Put(k.oakB, nature, 55.4f, 41.6f, 3f, 120f);
+            Put(k.birch, nature, 58.2f, 36.4f, 3f, 20f);
 
             // Жаровни и знамёна на рунном мосту
-            Put(k.brazier, structures, 36.2f, 20.1f, 4f, 0f);
-            Put(k.brazier, structures, 36.2f, 22.9f, 4f, 0f);
-            Put(k.brazier, structures, 40.8f, 20.1f, 4f, 0f);
-            Put(k.brazier, structures, 40.8f, 22.9f, 4f, 0f);
-            Put(k.bannerRed, structures, 36.6f, 20.1f, 4f, 90f);
-            Put(k.bannerBlue, structures, 36.6f, 22.9f, 4f, 90f);
-            Put(k.bannerRed, structures, 40.4f, 20.1f, 4f, 270f);
-            Put(k.bannerBlue, structures, 40.4f, 22.9f, 4f, 270f);
+            Put(k.brazier, structures, 61.2f, 20.1f, 4f, 0f);
+            Put(k.brazier, structures, 61.2f, 22.9f, 4f, 0f);
+            Put(k.brazier, structures, 65.8f, 20.1f, 4f, 0f);
+            Put(k.brazier, structures, 65.8f, 22.9f, 4f, 0f);
+            Put(k.bannerRed, structures, 61.6f, 20.1f, 4f, 90f);
+            Put(k.bannerBlue, structures, 61.6f, 22.9f, 4f, 90f);
+            Put(k.bannerRed, structures, 65.4f, 20.1f, 4f, 270f);
+            Put(k.bannerBlue, structures, 65.4f, 22.9f, 4f, 270f);
+            Put(k.rockMeadow, nature, 59.4f, 15.2f, 4f, 30f);
+            Put(k.tallGrass, nature, 60.4f, 27.4f, 4f, 0f);
 
             // Преддверие пещеры
-            Put(k.brazier, caveProps, 43.8f, 19.6f, 4f, 0f);
-            Put(k.brazier, caveProps, 43.8f, 23.4f, 4f, 0f);
-            Put(k.brokenPillar, nature, 41.6f, 17.5f, 4f, 15f);
-            Put(k.oakB, nature, 42.2f, 26.2f, 4f, 40f);
-            Put(k.cavePortalArch, caveProps, 45.0f, 21.5f, 4f, 90f);
+            Put(k.brazier, caveProps, 68.8f, 19.6f, 4f, 0f);
+            Put(k.brazier, caveProps, 68.8f, 23.4f, 4f, 0f);
+            Put(k.brokenPillar, nature, 66.6f, 17.5f, 4f, 15f);
+            Put(k.oakB, nature, 67.2f, 26.2f, 4f, 40f);
+            Put(k.cavePortalArch, caveProps, 70.0f, 21.5f, 4f, 90f);
 
-            // --- Кристальная пещера ---
-            Put(k.caveOverhang, caveProps, 47.5f, 21.5f, 3f, 90f);
-            Put(k.caveOverhang, caveProps, 53.5f, 27.5f, 4f, 0f);
+            // --- Пещера Эха ---
+            Put(k.caveOverhang, caveProps, 72.5f, 21.5f, 3f, 90f);
+            Put(k.caveOverhang, caveProps, 86.5f, 27.5f, 4f, 0f);
+            Put(k.caveOverhang, caveProps, 83.0f, 19.0f, 3f, 0f);
 
-            Put(k.crystalPurple, caveProps, 47.6f, 15.2f, 3f, 20f, 1.15f);
-            Put(k.crystalCyan, caveProps, 48.6f, 25.4f, 3f, 75f, 1.2f);
-            Put(k.crystalPurple, caveProps, 53.6f, 15.2f, 3f, 140f, 1.25f);
-            Put(k.crystalCyan, caveProps, 54.4f, 23.6f, 3f, 45f, 1.1f);
-            Put(k.crystalPurple, caveProps, 52.2f, 26.4f, 3f, 200f, 1.0f);
+            // Зал у входа
+            Put(k.crystalPurple, caveProps, 72.6f, 9.4f, 3f, 20f, 1.15f);
+            Put(k.crystalCyan, caveProps, 73.6f, 26.4f, 3f, 75f, 1.2f);
+            Put(k.shroomPink, caveProps, 72.4f, 13.6f, 3f, 10f);
+            Put(k.shroomTeal, caveProps, 74.0f, 11.4f, 3f, 65f);
+            Put(k.stalagmite, caveProps, 76.6f, 15.6f, 3f, 15f);
+            Put(k.stalagmite, caveProps, 75.8f, 8.8f, 3f, 70f);
+            Put(k.caveLamp, caveProps, 71.8f, 23.8f, 3f, 0f);
+            Put(k.caveLamp, caveProps, 76.4f, 19.4f, 3f, 0f);
 
-            Put(k.shroomPink, caveProps, 47.4f, 17.6f, 3f, 10f);
-            Put(k.shroomTeal, caveProps, 49.0f, 16.4f, 3f, 65f);
-            Put(k.shroomTeal, caveProps, 52.4f, 16.6f, 3f, 120f);
-            Put(k.shroomPink, caveProps, 53.8f, 18.2f, 3f, 35f);
-            Put(k.shroomTeal, caveProps, 48.2f, 24.0f, 3f, 95f);
+            // Зал кристального озера: шахтный мост и кристальный мост стража Радима
+            Put(k.crystalPurple, caveProps, 79.4f, 25.6f, 3f, 140f, 1.25f);
+            Put(k.crystalCyan, caveProps, 80.6f, 8.8f, 3f, 45f, 1.1f);
+            Put(k.crystalCyan, caveProps, 85.6f, 21.6f, 3f, 200f, 1.3f);
+            Put(k.crystalPurple, caveProps, 81.4f, 22.2f, 3f, 300f, 0.9f);
+            Put(k.crystalCyan, caveProps, 81.4f, 25.0f, 3f, 120f, 1.0f);
+            Put(k.crystalPurple, caveProps, 85.4f, 25.2f, 3f, 20f, 1.0f);
+            Put(k.shroomTeal, caveProps, 86.6f, 10.4f, 3f, 120f);
+            Put(k.shroomPink, caveProps, 79.6f, 17.8f, 3f, 35f);
+            Put(k.mineSupport, caveProps, 81.0f, 14.5f, 3f, 90f);
+            Put(k.mineSupport, caveProps, 85.2f, 14.5f, 3f, 90f);
+            for (int x = 80; x <= 86; x++) Put(k.mineRails, caveProps, x, 14.5f, 3f, 90f);
+            Put(k.crate, caveProps, 80.0f, 12.4f, 3f, 25f);
+            Put(k.barrel, caveProps, 79.6f, 13.2f, 3f, 0f);
+            Put(k.caveLamp, caveProps, 85.8f, 16.6f, 3f, 0f);
+            Put(k.caveLamp, caveProps, 87.4f, 25.2f, 3f, 0f);
+            Put(k.cavePortalArch, caveProps, 86.5f, 29.2f, 5f, 0f);
 
-            Put(k.stalagmite, caveProps, 47.4f, 26.5f, 3f, 15f);
-            Put(k.stalagmite, caveProps, 54.6f, 14.8f, 3f, 70f);
-            Put(k.mineSupport, caveProps, 49.0f, 20.5f, 3f, 90f);
-            Put(k.mineSupport, caveProps, 52.2f, 20.5f, 3f, 90f);
-            for (int x = 48; x <= 52; x++) Put(k.mineRails, caveProps, x, 20.5f, 3f, 90f);
-            Put(k.caveLamp, caveProps, 46.8f, 22.8f, 3f, 0f);
-            Put(k.caveLamp, caveProps, 52.8f, 25.4f, 3f, 0f);
-            Put(k.cavePortalArch, caveProps, 53.5f, 29.2f, 5f, 0f);
+            // Дальний кристальный сад ведуньи
+            Put(k.crystalPurple, caveProps, 90.4f, 25.4f, 3f, 15f, 1.4f);
+            Put(k.crystalCyan, caveProps, 93.6f, 23.2f, 3f, 80f, 1.35f);
+            Put(k.crystalPurple, caveProps, 93.4f, 14.6f, 3f, 160f, 1.2f);
+            Put(k.crystalCyan, caveProps, 89.6f, 15.8f, 3f, 230f, 1.1f);
+            Put(k.crystalCyan, caveProps, 92.0f, 8.8f, 3f, 300f, 1.25f);
+            Put(k.shroomPink, caveProps, 90.6f, 21.2f, 3f, 0f);
+            Put(k.shroomTeal, caveProps, 93.2f, 19.0f, 3f, 90f);
+            Put(k.stalagmite, caveProps, 94.0f, 11.0f, 3f, 40f);
+            Put(k.caveLamp, caveProps, 89.4f, 11.6f, 3f, 0f);
 
-            // --- Горная местность ---
-            Put(k.torchPost, mountainProps, 52.2f, 34.4f, 5f, 0f);
-            Put(k.torchPost, mountainProps, 55.6f, 37.6f, 5f, 0f);
-            Put(k.rockSnow, mountainProps, 57.2f, 34.6f, 5f, 35f);
-            Put(k.rockSnow, mountainProps, 51.6f, 36.2f, 5f, 110f);
+            // --- Горная местность (сдвинута на Shift клеток) ---
+            void PutE(GameObject prefab, float gx, float gz, float y, float yaw = 0f) => Put(prefab, mountainProps, gx + Shift, gz, y, yaw);
+            Put(k.torchPost, mountainProps, 85.0f, 34.4f, 5f, 0f);
+            PutE(k.torchPost, 52.2f, 34.4f, 5f);
+            PutE(k.torchPost, 55.6f, 37.6f, 5f);
+            PutE(k.rockSnow, 57.2f, 34.6f, 5f, 35f);
+            PutE(k.rockSnow, 51.6f, 36.2f, 5f, 110f);
 
-            Put(k.torchPost, mountainProps, 51.5f, 37.6f, 6f, 0f);
-            Put(k.torchPost, mountainProps, 48.5f, 37.6f, 7f, 0f);
-            Put(k.rampart, mountainProps, 44.0f, 38.0f, 8f, 0f);
-            Put(k.rampart, mountainProps, 45.0f, 38.0f, 8f, 0f);
-            Put(k.rampart, mountainProps, 46.0f, 38.0f, 8f, 0f);
-            Put(k.torchPost, mountainProps, 44.3f, 41.2f, 8f, 0f);
+            PutE(k.torchPost, 51.5f, 37.6f, 6f);
+            PutE(k.torchPost, 48.5f, 37.6f, 7f);
+            PutE(k.rampart, 44.0f, 38.0f, 8f);
+            PutE(k.rampart, 45.0f, 38.0f, 8f);
+            PutE(k.rampart, 46.0f, 38.0f, 8f);
+            PutE(k.torchPost, 44.3f, 41.2f, 8f);
 
-            Put(k.watchtower, mountainProps, 42.5f, 45.5f, 9f, 0f);
-            Put(k.summitShrine, mountainProps, 50.5f, 45.2f, 9f, 0f);
-            Put(k.chest, mountainProps, 52.5f, 45.6f, 9f, 215f);
-            Put(k.brazier, mountainProps, 48.5f, 44.2f, 9f, 0f);
-            Put(k.brazier, mountainProps, 52.5f, 44.2f, 9f, 0f);
+            PutE(k.watchtower, 42.5f, 45.5f, 9f);
+            PutE(k.summitShrine, 50.5f, 45.2f, 9f);
+            PutE(k.chest, 52.5f, 45.6f, 9f, 215f);
+            PutE(k.brazier, 48.5f, 44.2f, 9f);
+            PutE(k.brazier, 52.5f, 44.2f, 9f);
+            PutE(k.weathervane, 44.0f, 46.6f, 9f);
 
             for (int x = 47; x <= 54; x++)
-                Put(k.rampart, mountainProps, x, 42.2f, 9f, 0f);
+                PutE(k.rampart, x, 42.2f, 9f);
 
             // Снежные ели на вершинах гор
             int[][] pineCoords =
@@ -526,12 +637,12 @@ namespace DungeonJam.Diorama.EditorTools
             };
             foreach (var pc in pineCoords)
             {
-                int px = pc[0], pz = pc[1];
+                int px = pc[0] + Shift, pz = pc[1];
                 if (grid[px, pz].h < 0) continue;
                 Put((px + pz) % 2 == 0 ? k.snowPineA : k.snowPineB, mountainProps, px, pz, Y(px, pz), Hash(px, pz, 77) * 360f);
             }
 
-            // --- Маркеры для будущей игровой привязки ---
+            // --- Маркеры для игровой привязки ---
             Transform Mk(string name, float gx, float gz, float y, float yaw = 0f)
             {
                 var go = new GameObject(name);
@@ -547,11 +658,11 @@ namespace DungeonJam.Diorama.EditorTools
             data.trainerSpots.Add(Mk("Trainer_1_Lighthouse", 6.5f, 10.6f, 3f, 90f));
             data.trainerSpots.Add(Mk("Trainer_2_Farm", 27.5f, 17.5f, 2f, 270f));
             data.trainerSpots.Add(Mk("Trainer_3_GateBoss", 30.2f, 24.5f, 3f, 270f));
-            data.trainerSpots.Add(Mk("Trainer_4_MeadowRuins", 33.8f, 17.5f, 3f, 0f));
-            data.trainerSpots.Add(Mk("Trainer_5_CaveCrystal", 48.5f, 21.5f, 3f, 270f));
-            data.trainerSpots.Add(Mk("Trainer_6_CaveExit", 53.5f, 23.5f, 3f, 180f));
-            data.trainerSpots.Add(Mk("Trainer_7_MountainPass", 53.5f, 35.8f, 5f, 180f));
-            data.trainerSpots.Add(Mk("Trainer_8_MountainSummit", 48.5f, 45.2f, 9f, 180f));
+            data.trainerSpots.Add(Mk("Trainer_4_MeadowRuins", 41.5f, 13.5f, 3f, 0f));
+            data.trainerSpots.Add(Mk("Trainer_5_Windmill", 59.0f, 21.5f, 4f, 270f));
+            data.trainerSpots.Add(Mk("Trainer_6_CaveBridge", 85.5f, 24.5f, 3f, 270f));
+            data.trainerSpots.Add(Mk("Trainer_7_MountainPass", 53.5f + Shift, 35.8f, 5f, 180f));
+            data.trainerSpots.Add(Mk("Trainer_8_MountainSummit", 48.5f + Shift, 45.2f, 9f, 180f));
         }
 
         // =====================================================================
@@ -638,18 +749,18 @@ namespace DungeonJam.Diorama.EditorTools
             }
 
             // Пыльца в деревне и на лугу
-            SpawnFx("VillagePollen", new Vector3(38f, 4.5f, 44f), new Vector3(44f, 4f, 44f), matAdd, 120, 14f,
+            SpawnFx("VillagePollen", new Vector3(64f, 4.5f, 48f), new Vector3(118f, 4f, 90f), matAdd, 260, 34f,
                 8f, 0.08f, 0.16f, new Color(2.2f, 1.9f, 0.9f, 0.8f), 0f, 0.08f, 0.35f);
             // Светящиеся споры и туман в пещере
-            SpawnFx("CaveSpores", new Vector3(102f, 4.8f, 42f), new Vector3(18f, 3.5f, 24f), matAdd, 110, 16f,
+            SpawnFx("CaveSpores", new Vector3(167f, 4.8f, 36f), new Vector3(48f, 3.5f, 38f), matAdd, 260, 38f,
                 7f, 0.09f, 0.19f, new Color(0.8f, 2.5f, 2.8f, 0.85f), 0f, 0.18f, 0.3f);
-            SpawnFx("CaveMist", new Vector3(101f, 3.4f, 41f), new Vector3(16f, 1.2f, 20f), matMist, 30, 2.5f,
+            SpawnFx("CaveMist", new Vector3(167f, 3.4f, 36f), new Vector3(44f, 1.2f, 36f), matMist, 70, 6f,
                 14f, 4f, 7f, new Color(0.25f, 0.7f, 0.78f, 0.16f), 0f, 0.04f, 0.1f);
             // Туман в каньоне под водопадами
-            SpawnFx("ChasmMist", new Vector3(77f, -2.5f, 38f), new Vector3(10f, 2f, 34f), matMist, 36, 3f,
+            SpawnFx("ChasmMist", new Vector3(127f, -2.5f, 46f), new Vector3(8f, 2f, 80f), matMist, 60, 5f,
                 14f, 5f, 9f, new Color(0.75f, 0.88f, 0.96f, 0.22f), 0f, 0.12f, 0.12f);
             // Снегопад в горах
-            SpawnFx("MountainSnow", new Vector3(102f, 15f, 84f), new Vector3(38f, 5f, 32f), matAlpha, 260, 42f,
+            SpawnFx("MountainSnow", new Vector3(102f + ShiftM, 15f, 84f), new Vector3(38f, 5f, 32f), matAlpha, 260, 42f,
                 7f, 0.09f, 0.18f, new Color(0.95f, 0.98f, 1f, 0.9f), 0.05f, -1.6f, 0.45f);
         }
 
@@ -681,11 +792,11 @@ namespace DungeonJam.Diorama.EditorTools
             data.zones.Add(new DioramaMapData.BiomeZone
             {
                 id = "meadow",
-                displayName = "Изумрудные руины",
-                center = new Vector3(76f, 4f, 44f),
-                halfExtents = new Vector3(12f, 10f, 24f),
-                previewSpawn = new Vector3(73f, 4f, 43f),
-                blendMargin = 8f,
+                displayName = "Зелёный луг",
+                center = new Vector3(96f, 4f, 48f),
+                halfExtents = new Vector3(30f, 10f, 48f),
+                previewSpawn = new Vector3(80f, 4f, 50f),
+                blendMargin = 6f,
                 ambientColor = new Color(0.58f, 0.56f, 0.44f),
                 fogColor = new Color(0.72f, 0.78f, 0.74f),
                 fogStart = 62f,
@@ -699,11 +810,11 @@ namespace DungeonJam.Diorama.EditorTools
             data.zones.Add(new DioramaMapData.BiomeZone
             {
                 id = "cave",
-                displayName = "Кристальная пещера",
-                center = new Vector3(102f, 3f, 42f),
-                halfExtents = new Vector3(10f, 8f, 14f),
-                previewSpawn = new Vector3(97f, 3f, 43f),
-                blendMargin = 7f,
+                displayName = "Пещера Эха",
+                center = new Vector3(167f, 3f, 37f),
+                halfExtents = new Vector3(27f, 8f, 23f),
+                previewSpawn = new Vector3(146f, 3f, 43f),
+                blendMargin = 6f,
                 ambientColor = new Color(0.18f, 0.25f, 0.30f),
                 fogColor = new Color(0.05f, 0.09f, 0.13f),
                 fogStart = 28f,
@@ -717,10 +828,10 @@ namespace DungeonJam.Diorama.EditorTools
             data.zones.Add(new DioramaMapData.BiomeZone
             {
                 id = "mountain",
-                displayName = "Заснеженный хребет",
-                center = new Vector3(102f, 9f, 82f),
-                halfExtents = new Vector3(22f, 12f, 16f),
-                previewSpawn = new Vector3(105f, 5f, 71f),
+                displayName = "Вершина Вечного Мороза",
+                center = new Vector3(153f, 9f, 81f),
+                halfExtents = new Vector3(23f, 12f, 19f),
+                previewSpawn = new Vector3(105f + ShiftM, 5f, 71f),
                 blendMargin = 8f,
                 ambientColor = new Color(0.56f, 0.63f, 0.74f),
                 fogColor = new Color(0.74f, 0.82f, 0.90f),
@@ -779,9 +890,10 @@ namespace DungeonJam.Diorama.EditorTools
             {
                 ("Причал", 11, 10), ("Маяк", 6, 12), ("Рынок", 17, 23), ("Парк сакуры", 7, 27),
                 ("Верхняя деревня", 15, 36), ("Ферма", 27, 17), ("Кузница", 28, 26), ("Ворота", 32, 24),
-                ("Руины луга", 34, 16), ("Рунный мост", 38, 21), ("Вход пещеры", 45, 21),
-                ("Шахтный мост пещеры", 50, 20), ("Выход пещеры", 53, 29), ("Мост в горы", 53, 32),
-                ("Горная лестница", 50, 38), ("Вершина гор", 49, 45)
+                ("Мост через реку", 34, 24), ("Руины луга", 41, 10), ("Холм мельницы", 54, 29), ("Роща", 44, 40),
+                ("Рунный мост", 63, 21), ("Вход пещеры", 70, 21), ("Шахтный мост пещеры", 83, 14),
+                ("Кристальный мост", 83, 23), ("Кристальный сад", 91, 20), ("Выход пещеры", 86, 29),
+                ("Мост в горы", 86, 32), ("Горная лестница", 50 + Shift, 38), ("Вершина гор", 49 + Shift, 45)
             };
             var missing = new List<string>();
             foreach (var l in landmarks)
@@ -790,7 +902,59 @@ namespace DungeonJam.Diorama.EditorTools
             if (missing.Count > 0)
                 Debug.LogError($"[DioramaMap] Недоступны точки: {string.Join(", ", missing)}");
             else
-                Debug.Log($"[DioramaMap] Проверка связности: пройдено {count} клеток, все 16 точек доступны!");
+                Debug.Log($"[DioramaMap] Проверка связности: пройдено {count} клеток, все {landmarks.Length} точек доступны!");
+        }
+
+        // =====================================================================
+        // Ворота стражей нельзя обойти: закрываем одни ворота и ищем путь за них
+        // (по лестницам, ровной земле и спрыгивая на 1 м — так ходит ГГ).
+        // =====================================================================
+        private static readonly (string name, int x0, int z0, int x1, int z1, int bx, int bz)[] GateCells =
+        {
+            ("мост Старосты Бориса", 33, 24, 35, 25, 41, 10),
+            ("рунный мост Мельника Гордея", 62, 21, 65, 22, 75, 15),
+            ("настил Стража Радима", 86, 30, 87, 33, 80, 35),
+        };
+
+        private static void ValidateGates(DioramaCell[,] g, int startX, int startZ)
+        {
+            int[] dx = { 0, 1, 0, -1 };
+            int[] dz = { 1, 0, -1, 0 };
+            bool CanMove(DioramaCell a, DioramaCell b)
+            {
+                if (!DioramaTerrainBaker.IsWalkable(b)) return false;
+                if (a.h == b.h || a.h - b.h == 1) return true; // спрыгнуть на 1 м можно (барьеры — от 2 м)
+                if (DioramaTerrainBaker.IsStair(b.surface) && b.h == a.h + 1) return true;
+                return false;
+            }
+            bool ok = true;
+            foreach (var gate in GateCells)
+            {
+                var seen = new bool[Width, Depth];
+                for (int z = gate.z0; z <= gate.z1; z++)
+                    for (int x = gate.x0; x <= gate.x1; x++) seen[x, z] = true; // закрытые ворота
+                var q = new Queue<Vector2Int>();
+                q.Enqueue(new Vector2Int(startX, startZ));
+                seen[startX, startZ] = true;
+                while (q.Count > 0)
+                {
+                    var c = q.Dequeue();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int nx = c.x + dx[i], nz = c.y + dz[i];
+                        if (nx < 0 || nz < 0 || nx >= Width || nz >= Depth || seen[nx, nz]) continue;
+                        if (!CanMove(g[c.x, c.y], g[nx, nz])) continue;
+                        seen[nx, nz] = true;
+                        q.Enqueue(new Vector2Int(nx, nz));
+                    }
+                }
+                if (seen[gate.bx, gate.bz])
+                {
+                    ok = false;
+                    Debug.LogError($"[DioramaMap] Ворота «{gate.name}» можно обойти: клетка ({gate.bx},{gate.bz}) достижима при закрытых воротах.");
+                }
+            }
+            if (ok) Debug.Log("[DioramaMap] Проверка ворот: обойти стражей нельзя.");
         }
 
         // =====================================================================

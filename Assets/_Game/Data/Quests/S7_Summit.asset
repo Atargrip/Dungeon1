@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ade480a2423f1c34393ad08a58736cfb, type: 3}
+  m_Name: S7_Summit
+  m_EditorClassIdentifier: 
+  title: "\u0412\u0435\u0440\u0448\u0438\u043D\u0430 \u0412\u0435\u0447\u043D\u043E\u0433\u043E
+    \u041C\u043E\u0440\u043E\u0437\u0430"
+  description: "\u041D\u0430 \u0432\u0435\u0440\u0448\u0438\u043D\u0435 \u0436\u0434\u0451\u0442
+    \u041D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u0435\u0446 \u0432 \u043C\u0430\u0441\u043A\u0435
+    \u2014 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0445\u0440\u0430\u043D\u0438\u0442\u0435\u043B\u044C
+    \u0434\u0438\u043E\u0440\u0430\u043C\u044B."
+  giverId: 
+  tutorial: 0
+  turnInId: 
+  prerequisites:
+  - {fileID: 11400000, guid: de3b46c63e42dbd43ba2be8c7c3df967, type: 2}
+  startLines: []
+  progressLines: []
+  completeLines: []
+  steps:
+  - type: 5
+    targetId: 
+    region: 3
+    count: 1
+    text: "\u041F\u043E\u0434\u043D\u0438\u043C\u0438\u0441\u044C \u043D\u0430 \u0412\u0435\u0440\u0448\u0438\u043D\u0443
+      \u0412\u0435\u0447\u043D\u043E\u0433\u043E \u041C\u043E\u0440\u043E\u0437\u0430"
+    hint: 
+  - type: 2
+    targetId: 
+    region: 3
+    count: 1
+    text: "\u041F\u0440\u043E\u0439\u0434\u0438 \u0438\u0441\u043F\u044B\u0442\u0430\u043D\u0438\u0435
+      \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0430 \u0415\u043B\u0438\u0441\u0435\u044F"
+    hint: 
+  - type: 1
+    targetId: T9_Stranger
+    region: 0
+    count: 1
+    text: "\u041E\u0434\u043E\u043B\u0435\u0439 \u041D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u0446\u0430
+      \u0432 \u043C\u0430\u0441\u043A\u0435"
+    hint: "\u041D\u0435\u0437\u043D\u0430\u043A\u043E\u043C\u0435\u0446 \u043F\u0440\u0438\u043C\u0435\u0442
+      \u0432\u044B\u0437\u043E\u0432 \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u044F
+      \u043F\u0440\u043E\u0432\u043E\u0434\u043D\u0438\u043A\u0430 \u0415\u043B\u0438\u0441\u0435\u044F"
+  rewardGold: 0
+  rewardItem: {fileID: 0}
+  rewardPet: {fileID: 0}
+  storyFlag: father_freed

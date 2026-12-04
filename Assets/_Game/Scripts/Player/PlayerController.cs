@@ -156,6 +156,11 @@ namespace DungeonJam
                 return;
             }
             AudioManager.PlayAt(SoundId.PlayerDown, transform.position);
+            // Карта героя вспыхивает и сгорает: огонь, угольки вверх, дым.
+            PixelFx.Burst(transform.position + Vector3.up, new Color(3f, 1.3f, 0.3f), 18, 3.5f, 0.15f, 1f);
+            PixelFx.Rise(transform.position, new Color(3f, 1.6f, 0.4f), 26, 0.8f, 2.2f, 0.09f);
+            PixelFx.Smoke(transform.position + Vector3.up * 0.6f, 8, 0.35f);
+            PixelFx.Flash(transform.position + Vector3.up, new Color(1f, 0.55f, 0.2f), 6f, 5f, 0.3f);
             // Карта выбыла из боя: герой «ложится» картой рубашкой вверх (см. BattleManager).
             if (BattleManager.Instance != null) BattleManager.Instance.OnHeroDown(this);
         }

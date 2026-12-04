@@ -30,6 +30,8 @@ namespace DungeonJam
             [Min(1)] public int segments = 2;
             [Tooltip("Рунный барьер (иначе — железная решётка)")]
             public bool rune = true;
+            [Tooltip("Деревянное заграждение на мосту (важнее флага rune)")]
+            public bool wooden;
             public string openMessage = "Путь открыт!";
         }
 
@@ -41,6 +43,30 @@ namespace DungeonJam
             public float yaw;
             public int gold = 30;
             public ItemDefinition item;
+        }
+
+        [Serializable]
+        public class CritterSpec
+        {
+            public CritterKind kind;
+            [Tooltip("Центр стайки/стада; для летающих — центр круга полёта (высота абсолютная)")]
+            public Vector3 center;
+            [Min(1)] public int count = 3;
+            public float radius = 5f;
+        }
+
+        [Serializable]
+        public class TalkSpec
+        {
+            public string id;
+            public string displayName;
+            public string title;
+            public Color color = Color.white;
+            public float pitch = 1f;
+            public GameObject model;
+            public Vector3 position;
+            public float yaw;
+            [TextArea] public string[] idleLines;
         }
 
         private class Gate
@@ -55,6 +81,7 @@ namespace DungeonJam
         public DioramaAtmosphereDirector director;
         public DioramaCutaway cutaway;
         public MapAtmosphereFx fx;
+        public WorldWind wind;
         [Tooltip("Опускать NPC, ворота и сундуки на землю карты лучом сверху")]
         public bool snapToGround = true;
 
@@ -64,7 +91,16 @@ namespace DungeonJam
         public GameObject merchantModel;
         public GameObject portcullisPrefab;
         public GameObject runeBarrierPrefab;
+        public GameObject woodenGatePrefab;
         public GameObject chestPrefab;
+
+        [Header("Живность (модели)")]
+        public GameObject chickenPrefab;
+        public GameObject rabbitPrefab;
+        public GameObject goatPrefab;
+        public GameObject birdPrefab;
+        public GameObject gullPrefab;
+        public GameObject batPrefab;
 
         [Header("Расстановка")]
         public Vector3 shopPosition;
@@ -72,8 +108,14 @@ namespace DungeonJam
         public List<Placement> trainers = new List<Placement>();
         public List<GateSpec> gates = new List<GateSpec>();
         public List<ChestSpec> chests = new List<ChestSpec>();
+        public List<CritterSpec> critters = new List<CritterSpec>();
+        public List<TalkSpec> talkers = new List<TalkSpec>();
 
         public override bool HandlesAtmosphere => director != null;
+
+        /// <summary>Версия раскладки карты: позиция ГГ из сохранения со старой раскладкой не восстанавливается.</summary>
+        public const int MapLayoutVersion = 2;
+        public override int LayoutVersion => MapLayoutVersion;
 
         public override Vector3 HeroStart
         {
@@ -85,10 +127,22 @@ namespace DungeonJam
         }
 
         private readonly List<Gate> builtGates = new List<Gate>();
+
+        /// <summary>Ворота для карты мира: центр, открыты ли, в какой регион ведут.</summary>
+        public void GetGates(List<(Vector3 center, bool open, int region)> into)
+        {
+            into.Clear();
+            foreach (var g in builtGates)
+                if (g != null && g.spec != null) into.Add((g.root != null ? g.root.transform.position : g.spec.center, g.open, g.spec.region));
+        }
         private float[] weights;
         private float gateHintTimer;
         private bool built;
-        private Transform root;
+        private Transform root, critterRoot;
+        private readonly List<Critter> mapAnimals = new List<Critter>();
+        private int bedRegion = -2;
+        private float dripTimer = 3f;
+        private bool overworldActive = true;
 
         public override void Build()
         {
@@ -113,9 +167,172 @@ namespace DungeonJam
                 go.AddComponent<TrainerNPC>().Setup(t.trainer, villagerModel);
             }
 
+            foreach (var t in talkers)
+            {
+                if (t == null || string.IsNullOrEmpty(t.id)) continue;
+                var go = new GameObject("Npc_" + t.id);
+                go.transform.SetParent(npcP, false);
+                go.transform.SetPositionAndRotation(Ground(t.position), Quaternion.Euler(0f, t.yaw, 0f));
+                go.AddComponent<TalkNPC>().Setup(t.id, t.displayName, t.title, t.color, t.pitch, t.idleLines, t.model != null ? t.model : villagerModel);
+            }
+
             foreach (var g in gates) if (g != null) builtGates.Add(BuildGate(g, propsP));
             foreach (var c in chests) if (c != null) BuildChest(c, propsP);
-            Debug.Log($"[DioramaWorld] Тренеров: {trainers.Count}, ворот: {builtGates.Count}, сундуков: {chests.Count}");
+            int animals = SpawnCritters();
+            RestyleMapParticles();
+            Debug.Log($"[DioramaWorld] Тренеров: {trainers.Count}, жителей: {talkers.Count}, ворот: {builtGates.Count}, сундуков: {chests.Count}, животных: {animals}");
+        }
+
+        // ---------------- Живность ----------------
+        private GameObject CritterPrefab(CritterKind k)
+        {
+            switch (k)
+            {
+                case CritterKind.Chicken: return chickenPrefab;
+                case CritterKind.Rabbit: return rabbitPrefab;
+                case CritterKind.Goat: return goatPrefab;
+                case CritterKind.Bird: return birdPrefab;
+                case CritterKind.Gull: return gullPrefab;
+                case CritterKind.Bat: return batPrefab;
+                default: return null;
+            }
+        }
+
+        private int SpawnCritters()
+        {
+            int n = 0;
+            critterRoot = Child("Critters");
+            var rnd = new System.Random(4242);
+            float R() => (float)rnd.NextDouble();
+            foreach (var spec in critters)
+            {
+                var prefab = spec != null ? CritterPrefab(spec.kind) : null;
+                if (prefab == null) continue;
+                bool flyer = spec.kind == CritterKind.Gull || spec.kind == CritterKind.Bat;
+                for (int i = 0; i < spec.count; i++)
+                {
+                    float a = R() * Mathf.PI * 2f, d = Mathf.Sqrt(R()) * spec.radius * (flyer ? 1f : 0.6f);
+                    Vector3 p = spec.center + new Vector3(Mathf.Cos(a) * d, 0f, Mathf.Sin(a) * d);
+                    if (!flyer) p = Ground(p);
+                    var go = Instantiate(prefab, p, Quaternion.Euler(0f, R() * 360f, 0f), critterRoot);
+                    go.name = $"{spec.kind}_{i}";
+                    // У летающих «дом» — центр круга, у ходячих — центр стада (бродят вокруг).
+                    Vector3 home = flyer ? spec.center : Ground(spec.center);
+                    float radius = flyer ? spec.radius * (0.7f + 0.5f * R()) : spec.radius;
+                    Critter.Attach(go, spec.kind, home, radius);
+                    n++;
+                }
+            }
+            // Овцы карты (модели Antigravity) — оживляем на месте, сам префаб карты не меняется.
+            // Стадо держится середины своего загона: дом — центр всех овец, радиус небольшой.
+            if (map != null)
+            {
+                var sheep = new List<Transform>();
+                foreach (var t in map.GetComponentsInChildren<Transform>(true))
+                    if (t.name.StartsWith("D_Sheep")) sheep.Add(t);
+                Vector3 c = Vector3.zero;
+                foreach (var t in sheep) c += t.position;
+                if (sheep.Count > 0) c /= sheep.Count;
+                foreach (var t in sheep)
+                {
+                    mapAnimals.Add(Critter.Attach(t.gameObject, CritterKind.Sheep, c, 2.2f));
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        // ---------------- Частицы карты ----------------
+        /// <summary>
+        /// У карты пыльца деревни и споры пещеры — одинаковые белые квадратики (яркий HDR-цвет выгорает в белый),
+        /// поэтому деревня и пещера выглядели одинаково. Перекрашиваем копии в сцене (префаб карты не меняется):
+        /// пыльца — мелкая, тёплая, плывёт по ветру; споры — голубые и сиреневые, мерцают и медленно поднимаются.
+        /// </summary>
+        private void RestyleMapParticles()
+        {
+            if (map == null) return;
+            foreach (var ps in map.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                if (ps.name == "VillagePollen")
+                {
+                    var m = ps.main;
+                    m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.88f, 0.45f, 0.6f), new Color(1f, 0.95f, 0.7f, 0.45f));
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(7f, 11f);
+                    var e = ps.emission;
+                    e.rateOverTime = 9f;
+                    var v = ps.velocityOverLifetime;
+                    v.enabled = true;
+                    v.space = ParticleSystemSimulationSpace.World;
+                    v.x = new ParticleSystem.MinMaxCurve(0.25f, 0.6f);
+                    v.y = new ParticleSystem.MinMaxCurve(-0.05f, 0.08f);
+                    v.z = new ParticleSystem.MinMaxCurve(0.05f, 0.2f);
+                    Twinkle(ps, false);
+                }
+                else if (ps.name == "CaveSpores")
+                {
+                    var m = ps.main;
+                    m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.35f, 1.3f, 1.5f, 0.9f), new Color(1.1f, 0.45f, 1.5f, 0.9f));
+                    m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+                    m.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
+                    var e = ps.emission;
+                    e.rateOverTime = 11f;
+                    var v = ps.velocityOverLifetime;
+                    v.enabled = true;
+                    v.space = ParticleSystemSimulationSpace.World;
+                    v.x = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f);
+                    v.y = new ParticleSystem.MinMaxCurve(0.05f, 0.14f);
+                    v.z = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f);
+                    Twinkle(ps, true);
+                }
+            }
+        }
+
+        private static void Twinkle(ParticleSystem ps, bool pulse)
+        {
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(1f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            if (!pulse) return;
+            var sz = ps.sizeOverLifetime;
+            sz.enabled = true;
+            var curve = new AnimationCurve();
+            for (int i = 0; i <= 8; i++) curve.AddKey(i / 8f, i % 2 == 0 ? 0.6f : 1f);
+            sz.size = new ParticleSystem.MinMaxCurve(1f, curve);
+        }
+
+        // ---------------- Звук локации ----------------
+        private void UpdateAmbience(GameManager gm)
+        {
+            if (!overworldActive) return;
+            int r = gm.Region;
+            if (r != bedRegion)
+            {
+                bedRegion = r;
+                switch (r)
+                {
+                    case 0: AudioManager.SetBed(SoundId.AmbMeadow, 0.5f); break;
+                    case 1: AudioManager.SetBed(SoundId.AmbMeadow, 0.9f); break;
+                    case 2: AudioManager.SetBed(SoundId.AmbCave, 0.9f); break;
+                    case 3: AudioManager.SetBed(SoundId.AmbWind, 0.45f); break;
+                    default: AudioManager.SetBed(null); break;
+                }
+            }
+            // Капли в пещере — то тут, то там вокруг ГГ.
+            if (r == 2 && gm.Hero != null)
+            {
+                dripTimer -= Time.deltaTime;
+                if (dripTimer <= 0f)
+                {
+                    dripTimer = UnityEngine.Random.Range(1.5f, 5f);
+                    Vector2 c = UnityEngine.Random.insideUnitCircle * 9f;
+                    AudioManager.PlayAtDistance(SoundId.Drip, gm.Hero.transform.position + new Vector3(c.x, 2f, c.y),
+                        UnityEngine.Random.Range(0.5f, 1f), UnityEngine.Random.Range(0.85f, 1.2f), 14f);
+                }
+            }
         }
 
         // ---------------- Регионы ----------------
@@ -152,13 +369,20 @@ namespace DungeonJam
             }
             if (cutaway != null) cutaway.enabled = active;
             if (fx != null) fx.gameObject.SetActive(active);
+            if (wind != null) wind.enabled = active;
+            if (critterRoot != null) critterRoot.gameObject.SetActive(active);
+            foreach (var c in mapAnimals) if (c != null) c.enabled = active;
+            overworldActive = active;
+            // Фон локации глушится на время боя (у арены своя погода); после боя вернётся по региону.
+            bedRegion = -2;
+            if (!active) AudioManager.SetBed(null, 1f, 1f);
         }
 
         // ---------------- Ворота ----------------
         private Gate BuildGate(GateSpec spec, Transform parent)
         {
             var g = new Gate { spec = spec };
-            var prefab = spec.rune ? runeBarrierPrefab : portcullisPrefab;
+            var prefab = spec.wooden ? woodenGatePrefab : spec.rune ? runeBarrierPrefab : portcullisPrefab;
             g.root = new GameObject($"Gate_Region{spec.region}");
             g.root.transform.SetParent(parent, false);
             var rot = Quaternion.Euler(0f, spec.yaw, 0f);
@@ -209,7 +433,7 @@ namespace DungeonJam
             if (!string.IsNullOrEmpty(g.spec.openMessage)) gm.ShowMessage(g.spec.openMessage);
             foreach (var col in g.root.GetComponentsInChildren<Collider>()) col.enabled = false;
 
-            // Решётка поднимается в арку, рунный барьер гаснет и опадает.
+            // Решётка и заграждение моста поднимаются, рунный барьер гаснет и опадает.
             Vector3 from = g.root.transform.position;
             Vector3 scale = g.root.transform.localScale;
             float t = 0f;
@@ -230,6 +454,7 @@ namespace DungeonJam
         private void Update()
         {
             var gm = GameManager.Instance;
+            if (gm != null && gm.Hero != null && gm.Hero.gameObject.activeInHierarchy && gm.Region >= 0) UpdateAmbience(gm);
             if (gm == null || gm.State != GameState.Overworld || gm.Hero == null || !gm.Hero.gameObject.activeInHierarchy) return;
             gateHintTimer -= Time.deltaTime;
             if (gateHintTimer > 0f) return;
@@ -316,6 +541,8 @@ namespace DungeonJam
             {
                 if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
                 if (h.collider.GetComponentInParent<TrainerNPC>() != null) continue;
+                if (h.collider.GetComponentInParent<TalkNPC>() != null) continue;
+                if (h.collider.GetComponentInParent<Critter>() != null) continue;
                 float d = Mathf.Abs(h.point.y - p.y);
                 if (d < best && d < 3.5f)
                 {

@@ -40,6 +40,10 @@ namespace DungeonJam
         public TrainerDefinition[] requires;
         [Tooltip("Страж прохода: примет вызов, когда обыграно столько обычных NPC его региона")]
         [Min(0)] public int requiredWins;
+        [Tooltip("Страж примет вызов, только когда это сюжетное задание взято")]
+        public QuestDefinition storyQuest;
+        [Tooltip("…и выполнено хотя бы одно из этих побочных заданий региона")]
+        public QuestDefinition[] sideQuestsAny;
 
         [Header("Колода")]
         public HeroSpec[] heroes;
@@ -63,11 +67,13 @@ namespace DungeonJam
         public float rematchRewardMul = 0.5f;
 
         [Header("Вызов")]
-        [Tooltip("Замечает ГГ и сам подходит (иначе — только по E / B)")]
+        [Tooltip("Замечает ГГ и окликает «Сыграем?». Бой всё равно начинает только игрок (E / B)")]
         public bool challengeOnSight = true;
         public float sightRange = 6f;
 
         [Header("Реплики")]
+        [Tooltip("Сюжетный разговор перед первым боем (с репликами Наследника). Пусто — только challengeLines")]
+        public DialogueDefinition challengeDialogue;
         [TextArea] public string[] challengeLines;
         [Tooltip("ГГ проиграл: «иди тренируйся»")]
         [TextArea] public string[] playerLostLines;
@@ -77,6 +83,17 @@ namespace DungeonJam
         [TextArea] public string[] afterLines;
 
         /// <summary>Карты героев NPC для боя (очки распределяются детерминированно).</summary>
+        [Header("Раскрытие (после сюжетной метки)")]
+        [Tooltip("Метка в GameManager.Defeated, после которой NPC меняет облик и реплики (например, «__finale»)")]
+        public string revealFlag;
+        public GameObject revealedModel;
+        public string revealedName;
+        public string revealedTitle;
+        [TextArea] public string[] revealedChallengeLines;
+        [TextArea] public string[] revealedWonLines;
+        [TextArea] public string[] revealedLostLines;
+        [TextArea] public string[] revealedAfterLines;
+
         public HeroCard[] BuildCards()
         {
             if (heroes == null) return new HeroCard[0];

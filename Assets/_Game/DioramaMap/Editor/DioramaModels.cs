@@ -37,6 +37,7 @@ namespace DungeonJam.Diorama.EditorTools
             public GameObject cavePortalArch, caveOverhang, crystalPurple, crystalCyan, shroomPink, shroomTeal;
             public GameObject stalagmite, mineSupport, mineRails, caveLamp;
             public GameObject rampart, watchtower, summitShrine, torchPost;
+            public GameObject windmill, weathervane, bridgeBarricade;
         }
 
         public static Pal CreatePalette()
@@ -194,6 +195,9 @@ namespace DungeonJam.Diorama.EditorTools
             k.rowboat = Rowboat("D_Rowboat", p);
             k.lighthouse = Lighthouse("D_Lighthouse", p);
             (k.watermill, k.waterwheel) = Watermill("D_Watermill", p);
+            k.weathervane = Weathervane("D_Weathervane", p);
+            k.windmill = Windmill("D_Windmill", k.weathervane, p);
+            k.bridgeBarricade = BridgeBarricade("D_BridgeBarricade", p);
             k.forge = BlacksmithForge("D_Forge", p);
             k.sheep = Sheep("D_Sheep", p);
 
@@ -455,6 +459,112 @@ namespace DungeonJam.Diorama.EditorTools
             wheelInst.transform.localPosition = new Vector3(0f, 1.2f, -2.45f);
             AddBoxCol(go, new Vector3(0f, 1.5f, 0f), new Vector3(4.2f, 3.0f, 4.2f));
             return (SavePart(go, id), wheelPrefab);
+        }
+
+        /// <summary>Флюгер: столбик с петушком-стрелкой. Стрелка («Vane») медленно поворачивается — её же крутит бой перед погодой.</summary>
+        private static GameObject Weathervane(string id, Pal p)
+        {
+            var vaneGo = new GameObject(id + "_Arrow");
+            new VB()
+                .Box(new Vector3(0f, 0f, 0f), new Vector3(0.14f, 0.14f, 1.5f), p.iron)
+                .Box(new Vector3(0f, 0f, 0.82f), new Vector3(0.08f, 0.34f, 0.34f), p.gold, new Vector3(45f, 0f, 0f))
+                .Box(new Vector3(0f, 0.18f, -0.62f), new Vector3(0.06f, 0.5f, 0.42f), p.iron)
+                // Петушок: тело, гребешок, хвост
+                .Box(new Vector3(0f, 0.32f, 0.12f), new Vector3(0.1f, 0.34f, 0.5f), p.gold)
+                .Box(new Vector3(0f, 0.56f, 0.3f), new Vector3(0.1f, 0.2f, 0.18f), p.clothRed)
+                .Box(new Vector3(0f, 0.48f, -0.18f), new Vector3(0.1f, 0.42f, 0.16f), p.gold, new Vector3(-25f, 0f, 0f))
+                .Spawn(id + "_Arrow", "Mesh", vaneGo.transform);
+            var spin = vaneGo.AddComponent<DioramaVisualFx>();
+            spin.mode = DioramaVisualFx.Mode.Spin;
+            spin.axis = Vector3.up;
+            spin.speed = 9f;
+            var vanePrefab = SavePart(vaneGo, id + "_Arrow");
+
+            var go = new GameObject(id);
+            new VB()
+                .Box(new Vector3(0f, 0.9f, 0f), new Vector3(0.09f, 1.8f, 0.09f), p.iron)
+                .Box(new Vector3(0f, 1.25f, 0f), new Vector3(0.9f, 0.05f, 0.05f), p.iron)
+                .Box(new Vector3(0f, 1.25f, 0f), new Vector3(0.05f, 0.05f, 0.9f), p.iron)
+                .Box(new Vector3(0.48f, 1.25f, 0f), new Vector3(0.1f, 0.1f, 0.1f), p.gold)
+                .Box(new Vector3(0f, 1.25f, 0.48f), new Vector3(0.1f, 0.1f, 0.1f), p.gold)
+                .Spawn(id, "Mesh", go.transform);
+            var vane = (GameObject)PrefabUtility.InstantiatePrefab(vanePrefab, go.transform);
+            vane.name = "Vane";
+            vane.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            return SavePart(go, id);
+        }
+
+        /// <summary>Ветряная мельница мельника Гордея: каменное основание, дощатая башня, вращающиеся крылья и флюгер на макушке.</summary>
+        private static GameObject Windmill(string id, GameObject weathervane, Pal p)
+        {
+            var sailsGo = new GameObject(id + "_Sails");
+            var sv = new VB();
+            sv.Box(Vector3.zero, new Vector3(0.6f, 0.6f, 0.5f), p.planksDark);
+            for (int i = 0; i < 4; i++)
+            {
+                float ang = i * 90f + 15f;
+                Quaternion r = Quaternion.Euler(0f, 0f, ang);
+                sv.Box(r * new Vector3(0f, 2.3f, 0f), new Vector3(0.16f, 4.6f, 0.16f), p.bark, new Vector3(0f, 0f, ang));
+                sv.Box(r * new Vector3(0.48f, 2.75f, -0.05f), new Vector3(0.8f, 3.4f, 0.06f), p.clothWhite, new Vector3(0f, 0f, ang));
+                for (int s = 0; s < 4; s++)
+                    sv.Box(r * new Vector3(0.48f, 1.3f + s * 0.95f, -0.1f), new Vector3(0.9f, 0.07f, 0.07f), p.planks, new Vector3(0f, 0f, ang));
+            }
+            sv.Spawn(id + "_Sails", "Mesh", sailsGo.transform);
+            var spin = sailsGo.AddComponent<DioramaVisualFx>();
+            spin.mode = DioramaVisualFx.Mode.Spin;
+            spin.axis = Vector3.forward;
+            spin.speed = 26f;
+            var sailsPrefab = SavePart(sailsGo, id + "_Sails");
+
+            var go = new GameObject(id);
+            var lo = new VB();
+            lo.Box(new Vector3(0f, 0.4f, 0f), new Vector3(4.4f, 0.8f, 4.4f), p.stoneBrickMoss)
+              .Box(new Vector3(0f, 1.8f, 0f), new Vector3(3.6f, 2.0f, 3.6f), p.stoneBrick)
+              .Box(new Vector3(0f, 1.35f, -1.84f), new Vector3(1.0f, 1.9f, 0.1f), p.planksDark)
+              .Box(new Vector3(-1.84f, 2.1f, 0.4f), new Vector3(0.1f, 0.6f, 0.7f), p.glassGlow)
+              // Мешки с мукой у двери
+              .Box(new Vector3(1.1f, 0.95f, -2.35f), new Vector3(0.7f, 0.5f, 0.5f), p.wool)
+              .Box(new Vector3(1.6f, 0.95f, -2.2f), new Vector3(0.55f, 0.45f, 0.5f), p.wool, new Vector3(0f, 20f, 0f));
+            var up = new VB();
+            up.Box(new Vector3(0f, 3.9f, 0f), new Vector3(3.2f, 2.2f, 3.2f), p.planks)
+              .Box(new Vector3(0f, 5.6f, 0f), new Vector3(2.8f, 1.2f, 2.8f), p.plaster)
+              .Box(new Vector3(0f, 5.0f, -1.62f), new Vector3(0.6f, 0.6f, 0.08f), p.glassGlow);
+            for (int i = 0; i < 4; i++)
+                up.Box(new Vector3(0f, 6.4f + i * 0.38f, 0f), new Vector3(3.2f - i * 0.75f, 0.4f, 3.2f - i * 0.75f), p.roofRed);
+            lo.Spawn(id + "_Lo", "Lower", go.transform);
+            up.Spawn(id + "_Up", "Upper", go.transform);
+
+            var sails = (GameObject)PrefabUtility.InstantiatePrefab(sailsPrefab, go.transform);
+            sails.transform.localPosition = new Vector3(0f, 5.4f, -1.75f);
+            if (weathervane != null)
+            {
+                var vane = (GameObject)PrefabUtility.InstantiatePrefab(weathervane, go.transform);
+                vane.transform.localPosition = new Vector3(0f, 7.7f, 0f);
+                vane.transform.localScale = Vector3.one * 0.8f;
+            }
+            AddLight(go.transform, "Window", new Vector3(-2.2f, 2.1f, 0.4f), new Color(1f, 0.82f, 0.48f), 2.2f, 6f);
+            AddBoxCol(go, new Vector3(0f, 2.5f, 0f), new Vector3(4.4f, 5.0f, 4.4f));
+            return SavePart(go, id);
+        }
+
+        /// <summary>Заграждение на мосту (отрезок 2 м): столбы, доски крест-накрест и фонарь. Его поднимает DioramaWorld, когда страж побеждён.</summary>
+        private static GameObject BridgeBarricade(string id, Pal p)
+        {
+            var go = new GameObject(id);
+            var v = new VB();
+            foreach (float s in new[] { -1f, 1f })
+                v.Box(new Vector3(s * 0.92f, 1.15f, 0f), new Vector3(0.22f, 2.3f, 0.22f), p.bark)
+                 .Box(new Vector3(s * 0.92f, 2.36f, 0f), new Vector3(0.3f, 0.12f, 0.3f), p.iron);
+            for (int i = 0; i < 3; i++)
+                v.Box(new Vector3(0f, 0.55f + i * 0.62f, 0.02f), new Vector3(1.9f, 0.24f, 0.1f), i == 1 ? p.planksDark : p.planks);
+            v.Box(new Vector3(0f, 1.2f, -0.07f), new Vector3(2.15f, 0.16f, 0.06f), p.planksDark, new Vector3(0f, 0f, 32f))
+             .Box(new Vector3(0f, 1.2f, -0.07f), new Vector3(2.15f, 0.16f, 0.06f), p.planksDark, new Vector3(0f, 0f, -32f))
+             // Красный флажок и табличка
+             .Box(new Vector3(0.92f, 2.75f, 0f), new Vector3(0.05f, 0.7f, 0.05f), p.iron)
+             .Box(new Vector3(1.12f, 2.9f, 0f), new Vector3(0.38f, 0.26f, 0.03f), p.clothRed)
+             .Box(new Vector3(-0.3f, 1.55f, -0.12f), new Vector3(0.6f, 0.36f, 0.05f), p.plaster);
+            v.Spawn(id, "Mesh", go.transform);
+            return SavePart(go, id);
         }
 
         private static GameObject BlacksmithForge(string id, Pal p)

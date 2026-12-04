@@ -602,6 +602,8 @@ public static class DungeonTemplateBuilder
             ("Villager_Miner", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBrown, pants = P.clothDark, accent = P.iron, hat = VoxelModels.Hat.Cap, beard = true, backpack = true, scale = 0.95f }),
             ("Villager_PassGuard", new VoxelModels.Look { hair = P.shadow, shirt = P.clothRed, pants = P.clothDark, accent = P.steel, hat = VoxelModels.Hat.Hood, staff = true, scale = 1.1f }),
             ("Villager_Guide", new VoxelModels.Look { hair = W.wheat, shirt = W.clothTeal, pants = W.clothBrown, accent = P.leather, hat = VoxelModels.Hat.Feather, backpack = true, staff = true }),
+            // Мирные жители (не играют, выдают задания).
+            ("Villager_Mom", new VoxelModels.Look { hair = P.leatherDark, shirt = P.clothRed, pants = W.clothBrown, accent = P.clothWhite, hat = VoxelModels.Hat.Kerchief, skirt = true, apron = true, scale = 0.95f }),
             ("Villager", new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBlue, pants = W.clothBrown, accent = P.leather }),
         };
         p.villagers = new GameObject[looks.Length];
@@ -1447,7 +1449,7 @@ public static class DungeonTemplateBuilder
         public Speaker(string n, Color c, float p) { name = n; color = c; pitch = p; }
     }
 
-    private static readonly Speaker Mom = new Speaker("Мама", new Color(1f, 0.6f, 0.55f), 1.15f);
+    private static readonly Speaker Mom = new Speaker("Тётушка Дарья", new Color(1f, 0.6f, 0.55f), 1.1f);
     private static readonly Speaker HeroSp = new Speaker("Наследник", new Color(1f, 0.85f, 0.4f), 1.05f);
     private static readonly Speaker Letter = new Speaker("Письмо отца", new Color(0.95f, 0.88f, 0.7f), 0.85f);
     private static readonly Speaker Father = new Speaker("Отец", new Color(0.85f, 0.7f, 0.35f), 0.7f);
@@ -1457,7 +1459,7 @@ public static class DungeonTemplateBuilder
         return new Story
         {
             intro = Dialogue("Intro_Box", DialogueMode.Modal,
-                (Mom, "Проснулся? Сегодня ровно год, как отец ушёл в Шепчущий лес."),
+                (Mom, "Проснулся? Сегодня ровно год, как отец ушёл за Заснеженный хребет."),
                 (Mom, "Он оставил тебе коробку. Велел отдать, когда ты будешь готов."),
                 (HeroSp, "Это же его настольная игра! Он никому не давал её трогать."),
                 (Letter, "«Если ты читаешь это — пора. В коробке две мои первые карты: Воин и Лучник.»"),
@@ -1470,7 +1472,7 @@ public static class DungeonTemplateBuilder
                 (Father, "Ты прошёл весь путь. Каждый игрок в округе это подтвердил."),
                 (HeroSp, "Отец?! Под маской был ты?"),
                 (Father, "Я должен был убедиться, что игра в надёжных руках. Она больше, чем просто карты."),
-                (Father, "Деревня, луг, лес... В каждой партии — частичка тех, кто играл до нас."),
+                (Father, "Деревня, руины, пещера, горы... В каждой партии — частичка тех, кто играл до нас."),
                 (HeroSp, "Тогда сыграем ещё. Только теперь без масок."),
                 (Father, "Договорились. Пойдём домой — мама наверняка испекла пирог."))
         };
@@ -1855,6 +1857,128 @@ public static class DungeonTemplateBuilder
         };
     }
 
+    // =====================================================================
+    // Питомцы: модели, префабы бойцов, ассеты PetDefinition (перезаписываются при каждой сборке сцены)
+    // =====================================================================
+    private const string PetDataDir = DataDir + "/Pets";
+
+    private static PetDefinition[] CreatePets()
+    {
+        EnsureFolder(PetDataDir);
+        EnsureFolder(PrefabDir + "/Pets");
+        var fireball = AssetDatabase.LoadAssetAtPath<Projectile>($"{PrefabDir}/Projectiles/Fireball.prefab");
+        PetDefinition Pet(string file, string name, Rarity rarity, GameObject model, float radius, float height,
+            float hp, float dmg, float speed, float range, float cooldown, PetTrait trait, string traitText, Color color)
+        {
+            var go = new GameObject(file);
+            var col = go.AddComponent<CapsuleCollider>();
+            col.direction = 1;
+            col.center = new Vector3(0f, height * 0.5f, 0f);
+            col.height = Mathf.Max(height, radius * 2f);
+            col.radius = radius;
+            var agent = go.AddComponent<NavMeshAgent>();
+            agent.radius = radius;
+            agent.height = height;
+            agent.baseOffset = 0f;
+            go.AddComponent<Health>().team = Team.Player;
+            var ai = go.AddComponent<EnemyAI>();
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(go.transform, false);
+            model.transform.SetParent(visual, false);
+            ai.visual = visual;
+            ai.bodyRenderer = model.GetComponentInChildren<Renderer>();
+            var prefab = SaveGo(go, "Pets/" + file).GetComponent<EnemyAI>();
+
+            var d = Asset<PetDefinition>($"{PetDataDir}/{file}.asset", out _);
+            d.displayName = name; d.rarity = rarity; d.prefab = prefab;
+            d.maxHealth = hp; d.damage = dmg; d.moveSpeed = speed; d.attackRange = range; d.attackCooldown = cooldown;
+            d.attackArc = 120f; d.telegraphTime = 0.22f;
+            d.ranged = false; d.projectilePrefab = null;
+            d.trait = trait; d.traitText = traitText; d.color = color;
+            Dirty(d);
+            return d;
+        }
+        var dog = Pet("Pet_Dog", "Собака", Rarity.Common, VoxelModels.PetDog("Pet_Dog"), 0.3f, 0.7f,
+            70f, 6f, 6.2f, 1.4f, 0.9f, PetTrait.Loyal, "Верная: зализывает раны, если её не трогают", new Color(0.85f, 0.6f, 0.35f));
+        var wolf = Pet("Pet_Wolf", "Волк", Rarity.Common, VoxelModels.PetWolf("Pet_Wolf"), 0.35f, 0.85f,
+            80f, 8f, 6f, 1.5f, 1.0f, PetTrait.Pack, "Стая: +35% урона рядом с героем", new Color(0.6f, 0.65f, 0.75f));
+        var boar = Pet("Pet_Boar", "Кабан", Rarity.Common, VoxelModels.PetBoar("Pet_Boar"), 0.4f, 0.85f,
+            110f, 7f, 5f, 1.5f, 1.2f, PetTrait.Charge, "Таран: удар может оглушить", new Color(0.55f, 0.4f, 0.3f));
+        var tiger = Pet("Pet_Tiger", "Тигр", Rarity.Rare, VoxelModels.PetTiger("Pet_Tiger"), 0.4f, 0.95f,
+            105f, 12f, 6.4f, 1.6f, 0.9f, PetTrait.Predator, "Хищник: +60% урона по раненым", new Color(1f, 0.55f, 0.15f));
+        var bear = Pet("Pet_Bear", "Медведь", Rarity.Rare, VoxelModels.PetBear("Pet_Bear"), 0.55f, 1.25f,
+            170f, 11f, 4.6f, 1.8f, 1.3f, PetTrait.ThickHide, "Толстая шкура: −30% входящего урона", new Color(0.5f, 0.32f, 0.2f));
+        var dragon = Pet("Pet_Dragon", "Дракон", Rarity.Legendary, VoxelModels.PetDragon("Pet_Dragon"), 0.5f, 1.4f,
+            150f, 14f, 5.2f, 1.8f, 1.4f, PetTrait.FireBreath, "Огненное дыхание: огненные шары поджигают", new Color(1f, 0.35f, 0.2f));
+        bear.attackArc = 160f;
+        boar.attackArc = 140f;
+        dragon.ranged = fireball != null;
+        dragon.projectilePrefab = fireball;
+        dragon.projectileSpeed = 13f;
+        dragon.preferredDistance = 6f;
+        Dirty(bear, boar, dragon);
+        return new[] { dog, wolf, boar, tiger, bear, dragon };
+    }
+
+    // =====================================================================
+    // Аукцион яиц и инкубатор на площади деревни (модели и расстановка — при каждой сборке сцены)
+    // =====================================================================
+    // Помост и инкубатор повёрнуты к камере (на юго-запад): аукциониста видно в лицо, толпа стоит у площади.
+    private static readonly Vector3 AuctionPosition = new Vector3(41.5f, 2f, 28.5f);
+    private const float AuctionYaw = 225f;
+    private static readonly Vector3 IncubatorPosition = new Vector3(44.3f, 2f, 24.6f);
+    private const float IncubatorYaw = 225f;
+
+    private static void CreateMarket()
+    {
+        EnsureFolder(PrefabDir + "/World/Eggs");
+        var P = VoxelModels.P != null && VoxelModels.P.clothDark != null ? VoxelModels.P : VoxelModels.CreatePalette();
+        var W = VoxelModels.W != null && VoxelModels.W.clothBlue != null ? VoxelModels.W : VoxelModels.CreateWorldPalette();
+        var eggs = new[]
+        {
+            VoxelModels.Egg("Egg_Common", Rarity.Common),
+            VoxelModels.Egg("Egg_Rare", Rarity.Rare),
+            VoxelModels.Egg("Egg_Legendary", Rarity.Legendary),
+        };
+        var stage = VoxelModels.AuctionStage("W_AuctionStage");
+        var incubator = VoxelModels.Incubator("W_Incubator");
+        var auctioneer = SaveCharacter(VoxelModels.Villager("Villager_Auctioneer", new VoxelModels.Look
+        {
+            hair = P.clothWhite, shirt = P.clothRed, pants = P.clothDark, accent = P.gold, hat = VoxelModels.Hat.Feather, beard = true, scale = 1.05f
+        }), "Villager_Auctioneer");
+        var looks = new[]
+        {
+            new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBlue, pants = W.clothBrown, accent = P.gold, hat = VoxelModels.Hat.Cap, beard = true, bigBeard = true, scale = 1.05f }, // купец Савва
+            new VoxelModels.Look { hair = P.rust, shirt = P.clothPurple, pants = P.clothDark, accent = W.clothYellow, hat = VoxelModels.Hat.Kerchief, skirt = true, apron = true }, // торговка Фрося
+            new VoxelModels.Look { hair = W.wheat, shirt = P.clothGreenDark, pants = P.clothDark, accent = P.gold, hat = VoxelModels.Hat.Feather, scale = 1.08f },         // барин Аркадий
+            new VoxelModels.Look { hair = P.shadow, shirt = W.clothTeal, pants = W.clothBrown, accent = P.leather, hat = VoxelModels.Hat.Straw, scale = 0.9f },
+            new VoxelModels.Look { hair = P.clothWhite, shirt = W.clothYellow, pants = W.clothBrown, accent = P.clothRed, hat = VoxelModels.Hat.Kerchief, skirt = true, scale = 0.92f },
+            new VoxelModels.Look { hair = P.leatherDark, shirt = P.clothRed, pants = W.clothBlue, accent = P.leather, hat = VoxelModels.Hat.None, backpack = true, scale = 0.8f },
+        };
+        var crowd = new GameObject[looks.Length];
+        for (int i = 0; i < looks.Length; i++)
+            crowd[i] = SaveCharacter(VoxelModels.Villager("Villager_Crowd" + i, looks[i]), "Villager_Crowd" + i);
+
+        var market = new GameObject("Market").transform;
+        var st = (GameObject)PrefabUtility.InstantiatePrefab(stage);
+        st.transform.SetParent(market, false);
+        st.transform.SetPositionAndRotation(AuctionPosition, Quaternion.Euler(0f, AuctionYaw, 0f));
+        var house = st.AddComponent<AuctionHouse>();
+        house.auctioneerModel = auctioneer;
+        house.crowdModels = crowd;
+        house.eggModels = eggs;
+
+        var inc = (GameObject)PrefabUtility.InstantiatePrefab(incubator);
+        inc.transform.SetParent(market, false);
+        inc.transform.SetPositionAndRotation(IncubatorPosition, Quaternion.Euler(0f, IncubatorYaw, 0f));
+        inc.AddComponent<IncubatorStation>().eggModels = eggs;
+
+        new GameObject("MarketUI").AddComponent<MarketUI>();
+    }
+
+    /// <summary>Где в сцене игры стоит чердак (далеко от карты, чтобы его не было видно).</summary>
+    private static readonly Vector3 AtticPosition = new Vector3(-2000f, 0f, 0f);
+
     private static void BuildDioramaGameScene(Data data, VolumeProfile fallbackProfile)
     {
         var mapPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DioramaMapBuilder.MapPrefabPath);
@@ -1889,6 +2013,17 @@ public static class DungeonTemplateBuilder
         var fxPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapAtmosphereFxBuilder.PrefabPath);
         if (fxPrefab == null) fxPrefab = MapAtmosphereFxBuilder.Build();
         var fx = fxPrefab != null ? ((GameObject)PrefabUtility.InstantiatePrefab(fxPrefab)).GetComponent<MapAtmosphereFx>() : null;
+        if (fx != null)
+        {
+            // Свои профили по биомам (в деревне/пещере/горах у карты свои частицы) и область поменьше.
+            fx.map = mapData;
+            fx.area = new Vector2(40f, 32f);
+        }
+
+        // Ветер: кроны и трава качаются.
+        var windGo = new GameObject("WorldWind");
+        var wind = windGo.AddComponent<WorldWind>();
+        wind.map = mapData;
 
         // Плавная смена атмосферы по биомам и срез крыш/сводов над ГГ (цель задаёт DioramaWorld).
         var dirGo = new GameObject("DioramaDirector");
@@ -1899,6 +2034,7 @@ public static class DungeonTemplateBuilder
         cutaway.mapData = mapData;
 
         var gm = CreateGameManager(data, sun);
+        gm.pets = CreatePets();
         if (mapData != null && mapData.zones.Count > 0)
         {
             gm.regionNames = new string[mapData.zones.Count];
@@ -1911,6 +2047,14 @@ public static class DungeonTemplateBuilder
         world.director = director;
         world.cutaway = cutaway;
         world.fx = fx;
+        world.wind = wind;
+        var critterModels = VoxelModels.BuildCritters();
+        world.chickenPrefab = critterModels[0];
+        world.rabbitPrefab = critterModels[1];
+        world.goatPrefab = critterModels[2];
+        world.birdPrefab = critterModels[3];
+        world.gullPrefab = critterModels[4];
+        world.batPrefab = critterModels[5];
         var p = data.prefabs;
         world.villagerModel = p.villagers != null && p.villagers.Length > 0 ? p.villagers[p.villagers.Length - 1] : null;
         var worldTheme = AssetDatabase.LoadAssetAtPath<WorldTheme>($"{DataDir}/World/WorldTheme.asset");
@@ -1918,23 +2062,70 @@ public static class DungeonTemplateBuilder
         world.merchantModel = p.merchantModel;
         world.portcullisPrefab = p.portcullis;
         world.runeBarrierPrefab = p.runeBarrier;
+        world.woodenGatePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DioramaKit.PrefabDir + "/Parts/D_BridgeBarricade.prefab");
         world.chestPrefab = p.chest;
         if (mapData != null && mapData.shopSpot != null)
         {
             world.shopPosition = mapData.shopSpot.position;
             world.shopYaw = mapData.shopSpot.eulerAngles.y;
         }
+        var fate = ApplyFateStory();
         PlaceDioramaContent(world, data);
         gm.world = world;
 
+        // Чердак отцовского дома (пролог и эпилог) — в стороне от карты.
+        var atticPrefab = VoxelModels.Attic();
+        if (atticPrefab != null)
+        {
+            var attic = (GameObject)PrefabUtility.InstantiatePrefab(atticPrefab);
+            attic.transform.position = AtticPosition;
+        }
+
+        // Флюгер: бросок погоды на аренах (модель карты-диорамы) и флюгер на площади деревни.
+        var vanePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DioramaKit.PrefabDir + "/Parts/D_Weathervane.prefab");
+        var themeAsset = AssetDatabase.LoadAssetAtPath<DungeonTheme>($"{DataDir}/DungeonTheme.asset");
+        if (themeAsset != null && vanePrefab != null && themeAsset.weathervane != vanePrefab)
+        {
+            themeAsset.weathervane = vanePrefab;
+            Dirty(themeAsset);
+        }
+        if (vanePrefab != null)
+        {
+            var villageVane = (GameObject)PrefabUtility.InstantiatePrefab(vanePrefab);
+            villageVane.name = "VillageWeathervane";
+            villageVane.transform.SetPositionAndRotation(new Vector3(33f, 2f, 28.4f), Quaternion.Euler(0f, 30f, 0f));
+            villageVane.transform.localScale = Vector3.one * 1.6f;
+        }
+        ArenaPrefabBuilder.UpdateWeatherSettings();
+        CreateMarket();
+
+        // Задания: менеджер на GameManager, трекер и журнал.
+        var quests = gm.gameObject.AddComponent<QuestManager>();
+        quests.database = CreateStoryQuests();
+        var questUi = new GameObject("QuestUI");
+        questUi.AddComponent<QuestTrackerUI>();
+        questUi.AddComponent<QuestJournalUI>();
+        DungeonJam.Diorama.EditorTools.WorldMapBaker.Bake();
+        questUi.AddComponent<WorldMapUI>();
+
         CreateHudAndStory(data);
+        var storyDir = Object.FindFirstObjectByType<StoryDirector>();
+        if (storyDir != null)
+        {
+            storyDir.epilogueDialogue = fate.epilogue;
+            storyDir.letterTitle = "Сын мой!";
+            storyDir.letterBody = FatherLetter;
+            storyDir.letterSignature = "— Твой отец";
+            storyDir.introCaption = "Дождливый вечер." + "\n" + "Чердак старого дома. Пыльный сундук отца.";
+            storyDir.finaleCaption = "Проклятие снято. Диорама судьбы — твоя." + "\n" + "Спасибо за игру!";
+        }
         EditorSceneManager.SaveScene(scene, DioramaGameScenePath);
         Debug.Log("[DungeonTemplate] Сцена игры на карте-диораме: " + DioramaGameScenePath);
     }
 
     /// <summary>
     /// Кто где стоит на карте-диораме. Координаты мировые (клетка 2 м); высота уточняется лучом при старте.
-    /// Деревня → (ворота в арке) → луг → (рунный мост через каньон) → пещера → (деревянный настил) → горы.
+    /// Деревня → (мост через реку) → Зелёный луг → (рунный мост через каньон) → Пещера Эха → (деревянный настил) → Вершина.
     /// </summary>
     private static void PlaceDioramaContent(DioramaWorld world, Data data)
     {
@@ -1949,37 +2140,470 @@ public static class DungeonTemplateBuilder
             world.trainers.Add(new DioramaWorld.Placement { trainer = T(file), position = new Vector3(x, y, z), yaw = yaw });
 
         world.trainers.Clear();
-        // Деревня Тихий Ручей: трое жителей и староста у ворот.
+        // Деревня Тихий Ручей: трое жителей и староста у моста через реку.
         P("T0_Tim", 30f, 2f, 26.6f, 0f);            // площадь
-        P("T1_Marta", 56f, 2f, 36f, 270f);          // ферма за рекой
+        P("T1_Marta", 56f, 2f, 36f, 270f);          // ферма за ручьём
         P("T10_Keeper", 14f, 3f, 22.2f, 90f);       // маяк
-        P("T2_Boris", 61.4f, 3f, 50f, 270f);        // у каменной арки на луг
-        // Изумрудные руины (луг): трое и мельник на рунном мосту.
-        P("T3_Efim", 68.6f, 3f, 36f, 0f);           // руины
-        P("T4_Agata", 67f, 3f, 29f, 270f);          // южная поляна
-        P("T5_Svyatoslav", 71f, 3f, 57f, 180f);     // северный луг
-        P("T6_Gordey", 75f, 4f, 44f, 270f);         // западный конец рунного моста
-        // Кристальная пещера: трое и страж настила в горы.
-        P("T8_Yarina", 98f, 3f, 44f, 270f);         // кристаллы
-        P("T11_Miner", 106.6f, 3f, 40.5f, 270f);    // у шахтного моста
-        P("T7_Velimir", 108f, 3f, 48f, 180f);       // у выхода
-        P("T12_PassGuard", 108.6f, 5f, 58.6f, 180f); // у деревянного настила
-        // Заснеженный хребет: проводник и финал на вершине.
-        P("T13_Guide", 108f, 5f, 72.6f, 180f);      // перевал
-        P("T9_Stranger", 98f, 9f, 91.4f, 180f);     // вершина
+        P("T2_Boris", 61.4f, 3f, 50f, 270f);        // у ворот деревни, перед мостом на луг
+        // Зелёный луг: трое и мельник у рунного моста.
+        P("T3_Efim", 86f, 3f, 28f, 0f);             // руины на юге
+        P("T4_Agata", 98f, 3f, 26f, 200f);          // у пруда
+        P("T5_Svyatoslav", 84f, 3f, 78f, 180f);     // северная роща
+        P("T6_Gordey", 120f, 4f, 47.4f, 250f);       // терраса у мельницы, западный конец рунного моста
+        // Пещера Эха: трое и страж у кристального моста.
+        P("T7_Velimir", 150f, 3f, 38f, 270f);       // зал у входа
+        P("T11_Miner", 161f, 3f, 30f, 270f);        // у шахтного моста
+        P("T8_Yarina", 183f, 3f, 40f, 270f);        // дальний кристальный сад
+        P("T12_PassGuard", 170.8f, 3f, 52.6f, 250f);  // восточный конец кристального моста, у выхода
+        // Вершина Вечного Мороза: проводник и финал на вершине.
+        P("T13_Guide", 108f + DioramaMapBuilder.ShiftM, 5f, 72.6f, 180f);   // перевал
+        P("T9_Stranger", 98f + DioramaMapBuilder.ShiftM, 9f, 91.4f, 180f);  // вершина
 
         world.gates.Clear();
-        world.gates.Add(new DioramaWorld.GateSpec { region = 0, center = new Vector3(65f, 3f, 50f), yaw = 90f, segments = 2, rune = false, openMessage = "Решётка поднята — путь на луг открыт!" });
-        world.gates.Add(new DioramaWorld.GateSpec { region = 1, center = new Vector3(84.6f, 4f, 44f), yaw = 90f, segments = 2, rune = true, openMessage = "Руны погасли — рунный мост открыт!" });
-        world.gates.Add(new DioramaWorld.GateSpec { region = 2, center = new Vector3(110f, 5f, 61f), yaw = 0f, segments = 2, rune = true, openMessage = "Настил в горы открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 0, center = new Vector3(67f, 3f, 50f), yaw = 90f, segments = 2, rune = false, wooden = true, openMessage = "Заграждение убрано — мост на Зелёный луг открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 1, center = new Vector3(134.6f, 4f, 44f), yaw = 90f, segments = 2, rune = true, openMessage = "Руны погасли — путь в Пещеру Эха открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 2, center = new Vector3(174f, 5f, 61f), yaw = 0f, segments = 2, rune = true, openMessage = "Настил к Вершине Вечного Мороза открыт!" });
 
         var items = data.chestItems ?? new ItemDefinition[0];
         ItemDefinition Item(int i) => i < items.Length ? items[i] : null;
         world.chests.Clear();
         world.chests.Add(new DioramaWorld.ChestSpec { id = "village_lighthouse", position = new Vector3(17.4f, 3f, 23.6f), yaw = 200f, gold = 30, item = Item(0) });
-        world.chests.Add(new DioramaWorld.ChestSpec { id = "meadow_ruins", position = new Vector3(68f, 3f, 23.8f), yaw = 0f, gold = 50, item = Item(1) });
-        world.chests.Add(new DioramaWorld.ChestSpec { id = "cave_lake", position = new Vector3(99f, 3f, 35f), yaw = 90f, gold = 80, item = Item(3) });
-        world.chests.Add(new DioramaWorld.ChestSpec { id = "mountain_summit", position = new Vector3(106f, 9f, 92.2f), yaw = 215f, gold = 120, item = Item(0) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "meadow_ruins", position = new Vector3(82f, 3f, 13.8f), yaw = 0f, gold = 50, item = Item(1) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "cave_lake", position = new Vector3(186f, 3f, 22f), yaw = 270f, gold = 80, item = Item(3) });
+        world.chests.Add(new DioramaWorld.ChestSpec { id = "mountain_summit", position = new Vector3(106f + DioramaMapBuilder.ShiftM, 9f, 92.2f), yaw = 215f, gold = 120, item = Item(0) });
+
+        // Живность. Овцы уже стоят на карте (в загоне фермы) — их оживляет DioramaWorld.
+        void A(CritterKind k, float x, float y, float z, int count, float r) =>
+            world.critters.Add(new DioramaWorld.CritterSpec { kind = k, center = new Vector3(x, y, z), count = count, radius = r });
+        float E = DioramaMapBuilder.ShiftM;
+        world.critters.Clear();
+        A(CritterKind.Chicken, 52f, 2f, 32f, 5, 3.5f);    // деревня: у фермы Марты
+        A(CritterKind.Chicken, 19f, 2f, 40f, 3, 2.5f);    // деревня: за забором у синего дома
+        A(CritterKind.Gull, 20f, 10f, 12f, 4, 10f);        // над заливом у маяка
+        A(CritterKind.Rabbit, 100f, 3f, 84f, 4, 6f);       // северный луг
+        A(CritterKind.Rabbit, 80f, 3f, 36f, 3, 5f);        // у руин
+        A(CritterKind.Rabbit, 108f, 3f, 56f, 3, 5f);       // у пшеничного поля
+        A(CritterKind.Bird, 92f, 3f, 26f, 4, 3f);          // у пруда
+        A(CritterKind.Bird, 78f, 3f, 52f, 3, 3f);          // у моста через реку
+        A(CritterKind.Bird, 82f, 3f, 86f, 3, 3f);          // роща
+        A(CritterKind.Gull, 70f, 9f, 40f, 2, 8f);          // над рекой
+        A(CritterKind.Bat, 150f, 6.5f, 36f, 4, 4f);        // зал у входа
+        A(CritterKind.Bat, 167f, 6f, 40f, 3, 3f);          // над кристальным озером
+        A(CritterKind.Bat, 184f, 6f, 30f, 3, 3f);          // кристальный сад
+        A(CritterKind.Goat, 104f + E, 7f, 78f, 3, 4f);     // горные уступы
+        A(CritterKind.Goat, 96f + E, 9f, 86f, 2, 3f);      // у вершины
+
+        // Мирные жители: тётушка Дарья у дома (рядом со стартом ГГ).
+        world.talkers.Clear();
+        world.talkers.Add(new DioramaWorld.TalkSpec
+        {
+            id = QuestNpcMom,
+            displayName = Mom.name,
+            title = "соседка, знала отца",
+            color = Mom.color,
+            pitch = Mom.pitch,
+            model = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Characters/Villager_Mom.prefab"),
+            position = new Vector3(21.6f, 2f, 33.4f),
+            yaw = 120f,
+            idleLines = new[]
+            {
+                "Твой отец всегда заходил ко мне на пирожки перед партией. Ох, и любил же он эту доску.",
+                "«Проигрыш — тоже ход», — так он говорил. Не вешай нос, Наследник.",
+                "Слышишь, как шумят деревья? К вечеру ветер усилится."
+            }
+        });
+    }
+
+    // =====================================================================
+    // Сюжет «Диорама судьбы»: тексты по сценарию (перезаписываются при каждой сборке сцены)
+    // =====================================================================
+    private const string QuestNpcMom = "mom"; // id тётушки Дарьи (сохранения старых версий)
+
+    private static readonly Speaker Voice = new Speaker("Голос Диорамы", new Color(0.55f, 0.82f, 1f), 0.9f);
+    private static readonly Speaker BorisSp = new Speaker("Староста Борис", new Color(1f, 0.75f, 0.35f), 0.75f);
+    private static readonly Speaker GordeySp = new Speaker("Мельник Гордей", new Color(0.95f, 0.95f, 0.85f), 0.7f);
+    private static readonly Speaker RadimSp = new Speaker("Страж Радим", new Color(1f, 0.45f, 0.4f), 0.7f);
+    private static readonly Speaker MaskSp = new Speaker("Незнакомец в маске", new Color(0.85f, 0.7f, 0.35f), 0.65f);
+
+    /// <summary>Диалог по сценарию: создаётся или перезаписывается целиком.</summary>
+    private static DialogueDefinition StoryDialogue(string file, params (Speaker who, string text)[] lines)
+    {
+        var d = Asset<DialogueDefinition>($"{DataDir}/Dialogue/{file}.asset", out _);
+        d.mode = DialogueMode.Modal;
+        d.lines = new DialogueDefinition.Line[lines.Length];
+        for (int i = 0; i < lines.Length; i++)
+            d.lines[i] = new DialogueDefinition.Line
+            {
+                speaker = lines[i].who.name, color = lines[i].who.color, voicePitch = lines[i].who.pitch, text = lines[i].text
+            };
+        Dirty(d);
+        return d;
+    }
+
+    private static void Say(TrainerDefinition t, string[] challenge, string[] lost, string[] won, string[] after)
+    {
+        if (t == null) return;
+        t.challengeLines = challenge;
+        t.playerLostLines = lost;
+        t.playerWonLines = won;
+        t.afterLines = after;
+        Dirty(t);
+    }
+
+    private const string FatherLetter =
+        "Если ты читаешь эти строки, значит, я так и не спустился с ледяной вершины этой доски.\n\n" +
+        "Почти у самого пика я бросил кубик судьбы — и выпала единица. Древнее проклятие заточило меня там, наверху.\n\n" +
+        "Теперь ты — Наследник Диорамы. Сам в бой не лезь: твоя сила — в броске кости, в тактике и в отряде героев, которых ты соберёшь.\n\n" +
+        "Начни с Тихого Ручья: найди Бориса у моста, помогай соседям, загляни на аукцион и в инкубатор.\n\n" +
+        "Пройди по моим следам и освободи меня. И не бойся единицы — двадцатка всегда где-то рядом.";
+
+    private class FateStory
+    {
+        public DialogueDefinition epilogue;
+    }
+
+    /// <summary>Тексты сценария: пролог, стражи, проклятие отца, эпилог; облик отца без маски.</summary>
+    private static FateStory ApplyFateStory()
+    {
+        TrainerDefinition T(string f) => AssetDatabase.LoadAssetAtPath<TrainerDefinition>($"{DataDir}/Trainers/{f}.asset");
+        var story = new FateStory();
+
+        // --- Пролог: письмо из сундука, перенос в диораму.
+        // Само письмо показывает экран на пергаменте (StoryDirector.letterBody, текст — FatherLetter), здесь — ответ Наследника.
+        StoryDialogue("Intro_Box",
+            (HeroSp, "Папа... Я найду тебя. Ну, кость судьбы, — не подведи!"));
+        StoryDialogue("Intro_AfterCards",
+            (HeroSp, "Невероятно... Отцовский макет на чердаке ожил! Это целый мир..."),
+            (HeroSp, "А карты Воина и Лучника в моих руках светятся тёплым светом."),
+            (Voice, "Добро пожаловать, Наследник. Твоё оружие — кость судьбы, погодный Флюгер и верная колода."),
+            (Voice, "Войди в деревню и отыщи Старосту Бориса — он укажет тебе первый путь."));
+
+        // --- Стражи: первая встреча — разговор с репликами Наследника.
+        var boris = T("T2_Boris");
+        var gordey = T("T6_Gordey");
+        var radim = T("T12_PassGuard");
+        var stranger = T("T9_Stranger");
+        if (boris != null)
+        {
+            boris.title = "Староста деревни";
+            boris.challengeDialogue = StoryDialogue("Boss_Boris",
+                (HeroSp, "Я понял. Откроете мне дорогу за мост?"),
+                (BorisSp, "Сначала докажи на тренировочной арене, что умеешь командовать отрядом!"),
+                (BorisSp, "Бросай свой D20 — от него зависит, какую погоду принесёт Флюгер: ясное солнце для твоих бойцов или грозовой шторм."),
+                (BorisSp, "Победишь меня — отдам тебе карту Паладина или Барда на выбор."));
+            Say(boris,
+                new[] { "Снова за доску, Наследник? Бросай кость!" },
+                new[] { "Рано тебе за мост. Потренируйся с соседями и возвращайся." },
+                new[] { "Браво, Наследник! В тебе сразу видна хватка отца. Держи обещанную карту — она не раз спасёт твой отряд.",
+                        "Теперь иди через мост на Зелёный луг к мельнику Гордею. Он был последним Свидетелем, видевшим твоего отца перед подъёмом в горы." },
+                new[] { "Мельник Гордей живёт у мельницы на Зелёном лугу. Он видел твоего отца последним." });
+        }
+        if (gordey != null)
+        {
+            gordey.title = "Свидетель, хозяин мельницы";
+            gordey.challengeDialogue = StoryDialogue("Boss_Gordey",
+                (HeroSp, "Господин Гордей, отец оставил у вас что-нибудь? Куда он пошёл дальше?"),
+                (GordeySp, "Он ушёл к Пещере Эха, но наказал мне никого не пропускать без проверки."),
+                (GordeySp, "Посмотрим, что принесёт сегодня погодный Флюгер после твоего броска! Одолеешь меня в честном бою на луговой арене — открою дорогу в пещеру и поделюсь редкой картой."),
+                (HeroSp, "Вызов принят. Воин, Лучник — занять позиции!"));
+            Say(gordey,
+                new[] { "Флюгер скрипит — значит, к партии! Бросай кость, Наследник." },
+                new[] { "Перемолол. Иди тренируйся, мельница никуда не денется." },
+                new[] { "Крепкая у тебя команда, парень! Выбирай заслуженную карту — Друида или Барда.",
+                        "Будь осторожен впереди: в Пещере Эха стоит Страж Радим. Там каждый выстрел может дать рикошет от кристаллов, если повезёт с погодой и броском кубика." },
+                new[] { "Руны на мосту погасли — путь в Пещеру Эха открыт. Радим ждёт у кристального моста." });
+        }
+        if (radim != null)
+        {
+            radim.displayName = "Страж Радим";
+            radim.title = "Страж перевала";
+            radim.challengeDialogue = StoryDialogue("Boss_Radim",
+                (RadimSp, "Стой, Наследник. Каждый кристалл этой пещеры хранит эхо прошлого. Твой отец прошёл здесь в лютую непогоду, стремясь добраться до самой вершины."),
+                (HeroSp, "Я должен догнать его и снять проклятие. Пропустите меня на перевал!"),
+                (RadimSp, "Путь на Вершину Вечного Мороза открыт только для истинного полководца. Бросай кость, испытай капризы погоды и докажи свою силу в бою!"),
+                (RadimSp, "Победишь — открою проход наверх, проиграешь — останешься в пещере навсегда."),
+                (HeroSp, "Я не отступлю. Отряд, в бой!"));
+            Say(radim,
+                new[] { "Кристаллы снова гудят. Бросай кость, Наследник." },
+                new[] { "Пещера не отпускает слабых. Окрепни и возвращайся." },
+                new[] { "Ты сильнее, чем кажется... Возьми карту Некроманта или Друида.",
+                        "Проход к заснеженным ступеням открыт — поднимайся на Вершину Вечного Мороза, там тебя ждёт последний хранитель." },
+                new[] { "Поднимайся на Вершину Вечного Мороза. Последний хранитель ждёт." });
+        }
+        if (stranger != null)
+        {
+            stranger.title = "Последний хранитель";
+            stranger.challengeDialogue = StoryDialogue("Boss_Stranger",
+                (MaskSp, "Ты всё-таки добрался до самого верха, Наследник... Прошёл все четыре земли, укротил погоду Флюгера и собрал свою колоду."),
+                (HeroSp, "Этот голос... Отец?! Это ты? Зачем на тебе эта маска?"),
+                (MaskSp, "Проклятие единицы приковало меня к этой вершине и сделало её стражем. Чары спадут только тогда, когда новый Наследник одолеет меня в честном поединке."),
+                (MaskSp, "Выставляй всех своих лучших героев — пощады не будет!"),
+                (HeroSp, "Прости, пап... Но именно так я тебя освобожу! Вся колода — вперёд!"));
+            Say(stranger,
+                new[] { "Снова ты... Выставляй лучших героев — проклятие не даст мне поддаться." },
+                new[] { "Не сегодня. Проклятие держит крепко... Возвращайся сильнее — я подожду." },
+                new[] { "...Довольно. Ты победил, сын." },
+                new[] { "..." });
+            // Легендарная карта — в эпилоге, на чердаке, а не после боя.
+            stranger.bossChoices = new ClassDefinition[0];
+            stranger.revealFlag = StoryDirector.FinaleFlag;
+            stranger.revealedName = "Отец";
+            stranger.revealedTitle = "Странник, бывший хозяин диорамы";
+            stranger.revealedModel = FatherModel();
+            stranger.revealedChallengeLines = new[] { "Ещё партию, сын? Теперь — просто ради удовольствия." };
+            stranger.revealedWonLines = new[] { "Ха! Ученик превзошёл учителя. Ещё одну?" };
+            stranger.revealedLostLines = new[] { "Не грусти — я играю на этой доске дольше, чем ты живёшь." };
+            stranger.revealedAfterLines = new[] { "Я горжусь тобой. Диорама теперь твоя — а я с радостью сыграю ещё." };
+            Dirty(stranger);
+        }
+
+        // --- Остальные тренеры: проклятие и слухи об отце.
+        Say(T("T0_Tim"),
+            new[] { "Эй, {hero}! Ты правда сын Странника? Того, что всех тут обыграл? Сыграем!" },
+            new[] { "Ха! Вот это партия! Потренируйся и приходи ещё — я подожду." },
+            new[] { "Ну ты даёшь! Играешь прямо как твой отец." },
+            new[] { "Марта на ферме за ручьём говорит, что она сильнее всех в деревне. Проверь!" });
+        Say(T("T1_Marta"),
+            new[] { "Твой отец обыграл меня трижды, а потом ушёл в горы и не вернулся. Посмотрим, каков сын!", "Мои скелетики уже на доске." },
+            new[] { "Не расстраивайся. Иди тренируйся, а потом — реванш!" },
+            new[] { "Хм. Неплохо. Староста Борис будет рад сыграть с тобой." },
+            new[] { "Борис стоит у моста через реку. Пока не обыграешь его — заграждение не уберут." });
+        Say(T("T10_Keeper"),
+            new[] { "С маяка видно всю диораму — даже вершину в облаках. Говорят, там и застрял твой отец. Сыграем?" },
+            new[] { "Свет маяка тебе не помог. Иди тренируйся и возвращайся." },
+            new[] { "Хо! Курс верный, юнга. Отец бы тобой гордился." },
+            new[] { "Перед уходом твой отец оставил у маяка сундук. Поищи, пока чайки не утащили." });
+        Say(T("T3_Efim"),
+            new[] { "Стой-стой! На лугу без партии не ходят. Мой Плут быстрее ветра!" },
+            new[] { "Овцы и те шустрее. Иди потренируйся, приходи потом." },
+            new[] { "Ловко! Видать, отцовская кровь." },
+            new[] { "Твой отец всё поглядывал на горы. А в руинах на юге, говорят, он что-то спрятал." });
+        Say(T("T4_Agata"),
+            new[] { "Мои травы лечат, а моя Жрица — тем более. Сыграем, юноша?" },
+            new[] { "Синяки заживут. Иди тренируйся и возвращайся." },
+            new[] { "Ох! Даже Жрица не успела. Молодец." },
+            new[] { "Проклятие единицы травами не снять. Только честной партией — так шепчут старики." });
+        Say(T("T5_Svyatoslav"),
+            new[] { "Я тебя давно выследил. Посмотрим, как ты бегаешь от моих стрел — и от голема." },
+            new[] { "Добыча ушла... в смысле, ты проиграл. Иди тренируйся." },
+            new[] { "Хорошая охота. Признаю." },
+            new[] { "Мельник Гордей видел твоего отца последним. Ищи его на террасе у мельницы." });
+        Say(T("T7_Velimir"),
+            new[] { "Пещера не любит чужаков. Докажи, что ты свой." },
+            new[] { "Пещера тебя не приняла. Иди тренируйся и возвращайся." },
+            new[] { "Пещера признала тебя. Эхо помнит и твоего отца." },
+            new[] { "Эхо здесь повторяет шаги каждого, кто прошёл. Шаги твоего отца звучат до сих пор — к самой вершине." });
+        Say(T("T11_Miner"),
+            new[] { "Через мой шахтный мост просто так не ходят. Сыграем — а голем подержит фонарь." },
+            new[] { "Завалило тебя, как штрек. Иди тренируйся." },
+            new[] { "Крепко бьёшь! Хоть в забой бери." },
+            new[] { "У кристального озера лежит старый сундук. Я его не трогаю — мне и руды хватает." });
+        Say(T("T8_Yarina"),
+            new[] { "Я видела тебя в кристалле. Сыграем — и узнаешь, что видела я." },
+            new[] { "Кристалл не врёт: ещё рано. Иди тренируйся." },
+            new[] { "Вот и сбылось. Тот, в маске, ждёт тебя на вершине." },
+            new[] { "В кристалле я видела маску изо льда. А под ней — лицо, очень похожее на твоё." });
+        Say(T("T13_Guide"),
+            new[] { "Дальше тропа к вершине. Без проводника там пропадёшь — а я вожу только тех, кто меня обыграет." },
+            new[] { "Сорвался с тропы. Иди тренируйся, гора подождёт." },
+            new[] { "Держишься на ногах крепко. Тропа твоя." },
+            new[] { "Метель наверху не стихает с тех пор, как там встал тот, в маске. Под снегом у вершины есть сундук." });
+
+        // --- Эпилог.
+        StoryDialogue("Finale_Father",
+            (Father, "Горжусь тобой, сын. Ты положился не на слепую удачу кубика, а на свой ум, расчёт и отвагу."),
+            (Father, "Проклятие разрушено — теперь эта диорама по праву твоя."),
+            (HeroSp, "Пап... Ты свободен! Смотри — метель стихает."),
+            (Father, "Смотри внимательнее: вся диорама просыпается."));
+        story.epilogue = StoryDialogue("Epilogue_Attic",
+            (HeroSp, "Двадцать... Кость судьбы сама легла на двадцать."),
+            (Voice, "Проклятие единицы снято, Мастер Диорамы. Выбери легендарную карту — она твоя по праву."));
+        return story;
+    }
+
+    /// <summary>Отец без маски: облик Незнакомца, лицо открыто, капюшон снят.</summary>
+    private static GameObject FatherModel()
+    {
+        var P = VoxelModels.P != null && VoxelModels.P.clothDark != null ? VoxelModels.P : VoxelModels.CreatePalette();
+        var W = VoxelModels.W != null && VoxelModels.W.clothBlue != null ? VoxelModels.W : VoxelModels.CreateWorldPalette();
+        var look = new VoxelModels.Look { hair = P.leatherDark, shirt = W.clothBlue, pants = P.clothDark, accent = P.clothBoss, hat = VoxelModels.Hat.None, beard = true, scale = 1.06f };
+        return SaveCharacter(VoxelModels.Villager("Villager_Father", look), "Villager_Father");
+    }
+
+    // =====================================================================
+    // Задания: сюжетная цепочка по актам + побочные (ассеты перезаписываются при сборке сцены)
+    // =====================================================================
+    private static QuestDatabase CreateStoryQuests()
+    {
+        EnsureFolder(DataDir + "/Quests");
+        QuestDefinition Q(string file) => Asset<QuestDefinition>($"{DataDir}/Quests/{file}.asset", out _);
+        QuestStep S(QuestObjective type, string text, string target = null, int region = 0, int count = 1, string hint = null) =>
+            new QuestStep { type = type, text = text, targetId = target, region = region, count = count, hint = hint ?? "" };
+        var potion = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{DataDir}/Items/HealthPotion.asset");
+        var shield = AssetDatabase.LoadAssetAtPath<ItemDefinition>($"{DataDir}/Items/ShieldPotion.asset");
+        void Setup(QuestDefinition q, string title, string desc, string giver, string turnIn, QuestDefinition[] pre,
+            string[] start, string[] progress, string[] complete, QuestStep[] steps, int gold, ItemDefinition item, string flag)
+        {
+            q.title = title; q.description = desc; q.giverId = giver; q.turnInId = turnIn;
+            q.prerequisites = pre ?? new QuestDefinition[0];
+            q.startLines = start ?? new string[0]; q.progressLines = progress ?? new string[0]; q.completeLines = complete ?? new string[0];
+            q.steps = steps; q.rewardGold = gold; q.rewardItem = item; q.storyFlag = flag ?? "";
+            q.rewardPet = null;
+            q.tutorial = false;
+            Dirty(q);
+        }
+
+        // --- Пролог в деревне: обучение (без него сюжет не начнётся).
+        var s0 = Q("S0_FirstSteps");
+        Setup(s0, "Первые шаги", "Голос Диорамы советует осмотреться: взглянуть на карту, познакомиться с соседкой, заглянуть в колоду и журнал заданий.",
+            "", "", null, null, null, null,
+            new[] { S(QuestObjective.DoAction, "Взгляни на карту Диорамы", "map", hint: "M / R3 — карта"),
+                    S(QuestObjective.TalkTo, "Поговори с тётушкой Дарьей у её дома", QuestNpcMom, hint: "Подойди к ней и нажми E / B"),
+                    S(QuestObjective.DoAction, "Открой свою колоду героев", "deck", hint: "Tab / Y — колода"),
+                    S(QuestObjective.DoAction, "Загляни в журнал заданий", "journal", hint: "J / Select — журнал") }, 15, null, "");
+        s0.tutorial = true;
+
+        // --- Акт I. Деревня.
+        var s1 = Q("S1_FindBoris");
+        Setup(s1, "Найди старосту Бориса", "Голос Диорамы велел отыскать старосту Бориса. Он укажет первый путь к отцу.",
+            "", "T2_Boris", new[] { s0 }, null, null,
+            new[] { "Постой-ка, паренёк! Эти глаза... Неужели ты сын того самого Странника? Добро пожаловать в нашу деревню!",
+                    "Ищешь отца? Знаю, куда он отправился." },
+            new[] { S(QuestObjective.TalkTo, "Найди старосту Бориса у моста через реку", "T2_Boris", hint: "Мост — на востоке деревни, за площадью") }, 0, null, "act1_start");
+        var s2 = Q("S2_ProveArena");
+        Setup(s2, "Докажи на арене", "Борис уберёт заграждение с моста, только если Наследник докажет, что умеет командовать отрядом.",
+            "T2_Boris", "", new[] { s1 },
+            new[] { "Твой отец ушёл высоко в горы, к самой Вершине. Но путь туда охраняют стражи четырёх земель.",
+                    "Прежде чем идти дальше, загляни в нашу лавку — найми Мага, Плута или Жрицу. А скоро на площади откроются аукцион яиц и инкубатор.",
+                    "Мост за моей спиной закрыт. Обыграй двоих в деревне — а потом садись за доску со мной." },
+            new[] { "Сначала соседи, потом я. Мост никуда не денется." }, null,
+            new[] { S(QuestObjective.DoAction, "В партии выстрели Лучником по сопернику", "aim", hint: "Правый стик / мышь — прицел (пунктир), RT / ЛКМ — выстрел"),
+                    S(QuestObjective.WinsInRegion, "Обыграй жителей деревни ({n}/{count})", null, 0, 2, "Подойди к жителю и нажми E / B — вызов"),
+                    S(QuestObjective.RegionCleared, "Победи старосту Бориса у моста", null, 0, 1, "Борис сядет за доску, когда выполнишь хоть одно поручение соседей") }, 40, null, "act1_done");
+
+        // --- Акт II. Зелёный луг.
+        var s3 = Q("S3_Witness");
+        Setup(s3, "Свидетель у мельницы", "Мельник Гордей — последний, кто видел отца перед подъёмом в горы.",
+            "", "T6_Gordey", new[] { s2 }, null, null,
+            new[] { "Ого! Давно к моей мельнице не заглядывали хозяева кости судьбы. Я — Свидетель того, как твой отец проходил здесь в прошлый раз.",
+                    "Он был весел и уверен... А у подножия гор бросил кость — и выпала единица. Туман утянул его наверх, к вершине." },
+            new[] { S(QuestObjective.ReachRegion, "Перейди мост на Зелёный луг", null, 1),
+                    S(QuestObjective.TalkTo, "Найди мельника Гордея у мельницы", "T6_Gordey") }, 0, null, "");
+        var s4 = Q("S4_MillerTrial");
+        Setup(s4, "Испытание мельника", "Гордей откроет рунный мост к Пещере Эха, если Наследник выдержит испытание луга.",
+            "T6_Gordey", "", new[] { s3 },
+            new[] { "Отец наказал мне никого не пропускать без проверки.",
+                    "Обыграй двоих на лугу — Ефима, Агату или Святослава. А потом приходи ко мне на террасу." },
+            new[] { "Двоих луговых обыграй — тогда и поговорим за доской." }, null,
+            new[] { S(QuestObjective.WinsInRegion, "Обыграй жителей луга ({n}/{count})", null, 1, 2),
+                    S(QuestObjective.RegionCleared, "Победи мельника Гордея", null, 1, 1, "Гордей ждёт ещё и помощи луговым: найди тайник Ефима") }, 60, null, "act2_done");
+
+        // --- Акт III. Пещера Эха.
+        var s5 = Q("S5_EchoCave");
+        Setup(s5, "Пещера Эха", "Отец ушёл к Пещере Эха. У кристального моста стоит страж перевала Радим.",
+            "", "T12_PassGuard", new[] { s4 }, null, null,
+            new[] { "Ты идёшь по следам Странника. Эхо этих сводов до сих пор повторяет его шаги.",
+                    "Хочешь на перевал? Сперва пусть пещера тебя признает." },
+            new[] { S(QuestObjective.ReachRegion, "Войди в Пещеру Эха", null, 2),
+                    S(QuestObjective.TalkTo, "Найди стража Радима у кристального моста", "T12_PassGuard") }, 0, null, "");
+        var s6 = Q("S6_PassGuard");
+        Setup(s6, "Страж перевала", "Радим пропустит на Вершину Вечного Мороза только истинного полководца.",
+            "T12_PassGuard", "", new[] { s5 },
+            new[] { "Обыграй двоих в пещере — Велимира, Прохора или Ярину. Тогда сядем за доску и мы." },
+            new[] { "Пещера ещё не признала тебя. Двоих обыграй — потом ко мне." }, null,
+            new[] { S(QuestObjective.WinsInRegion, "Обыграй жителей пещеры ({n}/{count})", null, 2, 2),
+                    S(QuestObjective.RegionCleared, "Победи стража Радима", null, 2, 1, "Радим ждёт и помощи шахтёру Прохору: сундук у озера") }, 80, null, "act3_done");
+
+        // --- Акт IV. Вершина.
+        var s7 = Q("S7_Summit");
+        Setup(s7, "Вершина Вечного Мороза", "На вершине ждёт Незнакомец в маске — последний хранитель диорамы.",
+            "", "", new[] { s6 }, null, null, null,
+            new[] { S(QuestObjective.ReachRegion, "Поднимись на Вершину Вечного Мороза", null, 3),
+                    S(QuestObjective.WinsInRegion, "Пройди испытание проводника Елисея", null, 3, 1),
+                    S(QuestObjective.DefeatTrainer, "Одолей Незнакомца в маске", "T9_Stranger", hint: "Незнакомец примет вызов после поручения проводника Елисея") }, 0, null, "father_freed");
+
+        // --- Побочные: тётушка Дарья, луг, пещера.
+        var neighbours = Q("Q1_Neighbours");
+        Setup(neighbours, "Добрые соседи", "Тётушка Дарья знала твоего отца. Она советует начать с соседей — они помнят, как он играл.",
+            QuestNpcMom, QuestNpcMom, null,
+            new[] { "Ох, Наследник! Вылитый отец. Я — Дарья, соседка. Он у меня пирожки таскал перед каждой партией.",
+                    "Прежде чем идти далеко — сыграй с соседями: Тим у фонтана, Марта на ферме, Игнат у маяка.",
+                    "Обыграй хотя бы двоих — и возвращайся, расскажешь." },
+            new[] { "Ну как, сыграл с соседями? Двоих обыграй — и приходи." },
+            new[] { "Двоих обыграл? Весь в отца! Вот, держи — откладывала на чёрный день.",
+                    "И забери-ка пса. Это собака твоего отца — всё ждала его у калитки. Теперь будет ждать тебя. В партии она встанет рядом с твоими картами." },
+            new[] { S(QuestObjective.WinsInRegion, "Обыграй соседей в деревне ({n}/{count})", null, 0, 2, "Подойди к жителю и нажми E / B — вызов") }, 30, null, "");
+        neighbours.rewardPet = AssetDatabase.LoadAssetAtPath<PetDefinition>($"{PetDataDir}/Pet_Dog.asset");
+        var egg = Q("Q6_Egg");
+        Setup(egg, "Яйцо с аукциона", "Тётушка Дарья говорит: у отца всегда был зверь-напарник. На площади продают яйца — купи одно и вырасти питомца в инкубаторе.",
+            QuestNpcMom, QuestNpcMom, new[] { neighbours },
+            new[] { "Видал помост на площади? Это аукцион Фомы — там продают яйца зверей.",
+                    "У твоего отца всегда был напарник на доске. Купи яйцо, положи в инкубатор рядом — и выигрывай партии: яйцо зреет от побед.",
+                    "Торгуйся смело, но не зевай: купец Савва и барин Аркадий своего не упустят!" },
+            new[] { "Ну что, купил яйцо? Помни: яйцо зреет от побед, а золото в инкубаторе ускоряет дело." },
+            new[] { "Вылупился! Ох, какой хорошенький. Отец бы тобой гордился.", "Держи на корм — пригодится." },
+            new[] { S(QuestObjective.BuyEggs, "Купи яйцо на аукционе", hint: "У помоста E — торги; A — ставка, Y — +3 шага"),
+                    S(QuestObjective.HatchEggs, "Вырасти питомца в инкубаторе", hint: "Яйцо зреет от побед; в инкубаторе A — ускорить золотом") }, 40, null, "");
+        var petChoice = Q("Q2_PetChoice");
+        Setup(petChoice, "Верный друг", "Пёс отца теперь твой. Перед партией его можно поставить рядом с картами.",
+            "", "", new[] { neighbours }, null, null, null,
+            new[] { S(QuestObjective.DoAction, "Возьми питомца в партию", "pet", hint: "На подготовке к бою: LB / F — выбрать питомца") }, 10, null, "");
+        petChoice.tutorial = true;
+        var lighthouse = Q("Q3_Lighthouse");
+        Setup(lighthouse, "Огонёк маяка", "Отец оставил у маяка сундук «для Наследника». Смотритель Игнат за ним присматривал.",
+            QuestNpcMom, "T10_Keeper", new[] { neighbours },
+            new[] { "Ещё одно. Перед уходом твой отец оставил у маяка сундук. Сказал: «Наследнику».",
+                    "Найди его, а потом загляни к смотрителю Игнату — он за ним присматривал." },
+            new[] { "Сундук у маяка, на берегу. Не пропустишь." },
+            new[] { "Нашёл, значит. Твой отец часто сидел здесь и смотрел на вершину за лугом.",
+                    "Говорил: «Если выпадет единица — сын доиграет за меня». Ступай, огонёк маяка тебя проводит." },
+            new[] { S(QuestObjective.OpenChest, "Найди сундук отца у маяка", "village_lighthouse") }, 40, shield, "");
+        var ruins = Q("Q4_RuinsCache");
+        Setup(ruins, "Тайник в руинах", "Пастух Ефим видел, как Странник что-то прятал в руинах на юге луга.",
+            "T3_Efim", "T3_Efim", new[] { s2 },
+            new[] { "Слушай, Наследник. Твой отец, когда шёл через луг, что-то прятал в старых руинах на юге.",
+                    "Сундук, кажется. Найдёшь — расскажи, что там." },
+            new[] { "Руины на юге, за прудом. Ищи среди камней." },
+            new[] { "Нашёл? Ну, значит, отец знал, что ты придёшь. Держи и от меня монетку." },
+            new[] { S(QuestObjective.OpenChest, "Найди тайник отца в руинах", "meadow_ruins") }, 40, null, "");
+        var lake = Q("Q5_LakeChest");
+        Setup(lake, "Сундук у озера", "Шахтёр Прохор знает про старый сундук у кристального озера.",
+            "T11_Miner", "T11_Miner", new[] { s4 },
+            new[] { "У кристального озера лежит старый сундук. Я к нему не подхожу — кристаллы там гудят.",
+                    "Может, тебе он нужнее. Загляни — потом расскажешь." },
+            new[] { "Сундук у дальнего берега озера, за кристальным мостом." },
+            new[] { "Ну что, не загудели кристаллы? Молодец. Держи зелье — в горах пригодится." },
+            new[] { S(QuestObjective.OpenChest, "Найди сундук у кристального озера", "cave_lake") }, 0, potion, "");
+        var summit = Q("Q7_SummitChest");
+        Setup(summit, "Сундук под снегом", "Проводник Елисей знает про сундук, засыпанный снегом у самой вершины.",
+            "T13_Guide", "T13_Guide", new[] { s6 },
+            new[] { "Метель наверху не стихает с тех пор, как там встал тот, в маске.",
+                    "Под снегом у вершины есть старый сундук. Откопай его — а потом поговорим о том, кто в маске." },
+            new[] { "Сундук у самой вершины, под снегом. Смотри под ноги." },
+            new[] { "Нашёл? Это сундук твоего отца — он оставил его, прежде чем подняться.",
+                    "Теперь иди. Тот, в маске, ждёт тебя." },
+            new[] { S(QuestObjective.OpenChest, "Откопай сундук у вершины", "mountain_summit") }, 60, shield, "");
+
+        // Демо-задание прошлой версии больше не нужно.
+        AssetDatabase.DeleteAsset($"{DataDir}/Quests/Q2_BeyondGate.asset");
+        var db = Asset<QuestDatabase>($"{DataDir}/Quests/Quests.asset", out _);
+        db.quests = new[] { s0, s1, s2, s3, s4, s5, s6, s7, neighbours, petChoice, egg, lighthouse, ruins, lake, summit };
+        Dirty(db);
+
+        // Стражи принимают вызов только после сюжетного задания региона и хотя бы одного поручения его жителей.
+        void Gate(string trainer, QuestDefinition story, params QuestDefinition[] side)
+        {
+            var t = AssetDatabase.LoadAssetAtPath<TrainerDefinition>($"{DataDir}/Trainers/{trainer}.asset");
+            if (t == null) return;
+            t.storyQuest = story;
+            t.sideQuestsAny = side;
+            Dirty(t);
+        }
+        Gate("T2_Boris", s2, neighbours, lighthouse, egg);
+        Gate("T6_Gordey", s4, ruins);
+        Gate("T12_PassGuard", s6, lake);
+        Gate("T9_Stranger", s7, summit);
+        return db;
     }
 
     /// <summary>Дневной профиль пост-обработки для мира: без сильной виньетки и обесцвечивания подземелья.</summary>

@@ -19,6 +19,10 @@ namespace DungeonJam
         private readonly Dictionary<SoundId, float> lastPlayed = new Dictionary<SoundId, float>();
         private AudioSource[] music = new AudioSource[2];
         private AudioSource ambient;
+        private readonly AudioSource[] bed = new AudioSource[2];
+        private readonly float[] bedGain = new float[2];
+        private int bedIndex;
+        private SoundId? currentBed;
         private int musicIndex;
         private SoundId? currentMusic;
         private float duckTarget = 1f, duck = 1f, fadeSpeed = 1f;
@@ -49,6 +53,11 @@ namespace DungeonJam
             }
             ambient = NewSource("Ambient", true);
             ambient.volume = 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                bed[i] = NewSource("Bed" + i, true);
+                bed[i].volume = 0f;
+            }
         }
 
         private AudioSource NewSource(string name, bool loop)
@@ -68,6 +77,62 @@ namespace DungeonJam
         /// <summary>Эффект в точке мира: панорама по положению на экране.</summary>
         public static void PlayAt(SoundId id, Vector3 worldPos, float volume = 1f, float pitch = 1f) =>
             Instance.PlayInternal(id, volume, pitch, worldPos);
+
+        /// <summary>
+        /// Звук источника в мире с затуханием по расстоянию до слушателя (ГГ, иначе фокус камеры):
+        /// ближе fullDist — в полную силу, дальше maxDist — не звучит вовсе.
+        /// </summary>
+        public static bool PlayAtDistance(SoundId id, Vector3 worldPos, float volume = 1f, float pitch = 1f, float maxDist = 18f, float fullDist = 4f)
+        {
+            float d = Vector3.Distance(ListenerPos(), worldPos);
+            if (d >= maxDist) return false;
+            float k = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fullDist, maxDist, d));
+            if (k < 0.03f) return false;
+            Instance.PlayInternal(id, volume * k, pitch, worldPos);
+            return true;
+        }
+
+        /// <summary>Где «уши»: у ГГ в мире, иначе в точке, на которую смотрит камера.</summary>
+        public static Vector3 ListenerPos()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.Hero != null && gm.Hero.gameObject.activeInHierarchy) return gm.Hero.transform.position;
+            var cam = Camera.main;
+            return cam != null ? cam.transform.position + cam.transform.forward * 20f : Vector3.zero;
+        }
+
+        /// <summary>
+        /// Зацикленный фон локации (луг, пещера, ветер в горах) с плавной сменой. null — тишина.
+        /// gain — доля от громкости записи в библиотеке.
+        /// </summary>
+        public static void SetBed(SoundId? id, float gain = 1f, float fade = 2f) => Instance.SwitchBed(id, gain, fade);
+
+        private float bedFade = 0.5f;
+
+        private void SwitchBed(SoundId? id, float gain, float fade)
+        {
+            bedFade = 1f / Mathf.Max(0.05f, fade);
+            if (currentBed == id)
+            {
+                bedGain[bedIndex] = gain;
+                return;
+            }
+            currentBed = id;
+            AudioClip clip = null;
+            float vol = 0f;
+            if (id.HasValue) clip = Clip(id.Value, out vol);
+            bedIndex = 1 - bedIndex;
+            var s = bed[bedIndex];
+            s.Stop();
+            s.clip = clip;
+            s.volume = 0f;
+            bedGain[bedIndex] = vol * gain;
+            if (clip != null)
+            {
+                s.time = Random.Range(0f, clip.length * 0.9f);
+                s.Play();
+            }
+        }
 
         /// <summary>Замедление времени (Раскол): эффекты звучат ниже.</summary>
         public static void SetSlowMo(bool on) => Instance.slowMo = on;
@@ -184,6 +249,14 @@ namespace DungeonJam
                 s.volume = Mathf.MoveTowards(s.volume, goal, dt * fadeSpeed * Mathf.Max(0.2f, target));
                 s.pitch = slowMo ? 0.75f : 1f;
                 if (i != musicIndex && s.isPlaying && s.volume <= 0.001f) s.Stop();
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                var s = bed[i];
+                if (!s.isPlaying) continue;
+                float goal = i == bedIndex ? bedGain[i] * SfxVolume * MasterVolume * Mathf.Lerp(1f, duck, 0.5f) : 0f;
+                s.volume = Mathf.MoveTowards(s.volume, goal, dt * bedFade * Mathf.Max(0.1f, bedGain[i]));
+                if (i != bedIndex && s.volume <= 0.001f) s.Stop();
             }
             if (ambient.isPlaying)
                 ambient.volume = Mathf.MoveTowards(ambient.volume, MusicEntryVolume(SoundId.Ambient) * MasterVolume, dt * 0.5f);

@@ -57,10 +57,87 @@ namespace DungeonJam
             go.AddComponent<FadeAndDie>().Init(hdrColor, duration);
         }
 
-        public static void Slash(Vector3 pos, Vector3 dir, float range, Color hdrColor)
+        /// <summary>Удар ближнего боя: светящийся «месяц» по дуге удара (стрелка разворачивается и истончается).</summary>
+        public static void Slash(Vector3 pos, Vector3 dir, float range, Color hdrColor, float arcDeg = 120f)
         {
-            var go = Burst(pos + dir * range * 0.55f, range * 0.25f, range * 0.55f, hdrColor, 0.12f, PrimitiveType.Cylinder, 0.01f);
-            go.transform.rotation = Quaternion.LookRotation(dir);
+            dir = CombatUtil.Flat(dir);
+            if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
+            var go = new GameObject("VFX_Slash");
+            go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir.normalized));
+            go.AddComponent<SlashArc>().Init(range, Mathf.Clamp(arcDeg, 40f, 300f), hdrColor * 1.6f, 0.16f);
+            PixelFx.Cone(pos + dir.normalized * range * 0.7f, dir, 40f, hdrColor * 1.5f, 5, 3.5f, 0.07f, PixelFx.Kind.Glow, 0.25f);
+        }
+
+        /// <summary>Тёмная подпалина на земле: медленно сжимается.</summary>
+        public static void Scorch(Vector3 pos, float radius, float duration)
+        {
+            Burst(pos, radius, radius * 0.2f, new Color(0.16f, 0.11f, 0.07f), duration, PrimitiveType.Cylinder, 0.004f);
+        }
+    }
+
+    // Дуга удара: меш-полумесяц, раскрывается за первые 35% времени, потом истончается до нуля.
+    public class SlashArc : MonoBehaviour
+    {
+        private const int Segs = 16;
+        private Mesh mesh;
+        private Material mat;
+        private float range, arc, duration, t;
+        private readonly Vector3[] v = new Vector3[(Segs + 1) * 2];
+
+        public void Init(float r, float arcDeg, Color hdr, float d)
+        {
+            range = r;
+            arc = arcDeg;
+            duration = d;
+            mesh = new Mesh { name = "Slash" };
+            var tris = new int[Segs * 12];
+            for (int i = 0; i < Segs; i++)
+            {
+                int a = i * 2, k = i * 12;
+                tris[k] = a; tris[k + 1] = a + 2; tris[k + 2] = a + 1;
+                tris[k + 3] = a + 1; tris[k + 4] = a + 2; tris[k + 5] = a + 3;
+                tris[k + 6] = a; tris[k + 7] = a + 1; tris[k + 8] = a + 2;
+                tris[k + 9] = a + 1; tris[k + 10] = a + 3; tris[k + 11] = a + 2;
+            }
+            Fill(0f);
+            mesh.triangles = tris;
+            gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = gameObject.AddComponent<MeshRenderer>();
+            mat = VFX.CreateMaterial(hdr);
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        private void Fill(float k)
+        {
+            float reveal = Mathf.Clamp01(k / 0.35f);
+            float thin = 1f - Mathf.Clamp01((k - 0.35f) / 0.65f);
+            float from = -arc * 0.5f, to = from + arc * reveal;
+            for (int i = 0; i <= Segs; i++)
+            {
+                float u = i / (float)Segs;
+                float a = Mathf.Lerp(from, to, u) * Mathf.Deg2Rad;
+                // Толще к «голове» удара, острые кончики.
+                float w = Mathf.Sin(u * Mathf.PI) * (0.25f + 0.75f * u) * range * 0.32f * thin;
+                var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                v[i * 2] = d * (range - w) + Vector3.up * 0.02f * u;
+                v[i * 2 + 1] = d * range + Vector3.up * 0.02f * u;
+            }
+            mesh.vertices = v;
+            mesh.RecalculateBounds();
+        }
+
+        private void Update()
+        {
+            t += Time.deltaTime / duration;
+            Fill(Mathf.Clamp01(t));
+            if (t >= 1f) Destroy(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            if (mat != null) Destroy(mat);
+            if (mesh != null) Destroy(mesh);
         }
     }
 

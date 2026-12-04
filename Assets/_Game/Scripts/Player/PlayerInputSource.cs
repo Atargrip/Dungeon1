@@ -25,6 +25,12 @@ namespace DungeonJam
         public abstract int MenuHorizontal { get; }
         /// <summary>Переключатель (колода карт в мире, смена слота в подготовке боя): Tab / Y.</summary>
         public virtual bool TogglePressed => false;
+        /// <summary>Журнал заданий: J / Select (View).</summary>
+        public virtual bool JournalPressed => false;
+        /// <summary>Большая карта мира (M / R3).</summary>
+        public virtual bool MapPressed => false;
+        /// <summary>Сейчас играют геймпадом (для довода прицела).</summary>
+        public virtual bool UsingGamepad => false;
         /// <summary>Вертикаль в меню (выбор карты в колоде): -1 вверх, 1 вниз.</summary>
         public virtual int MenuVertical => 0;
         /// <summary>Move задан относительно камеры (люди). ИИ задаёт направление прямо в мире (XZ).</summary>
@@ -108,6 +114,8 @@ namespace DungeonJam
         public override bool ConfirmPressed => Kb != null && (Kb.enterKey.wasPressedThisFrame || Kb.spaceKey.wasPressedThisFrame);
         public override bool BackPressed => Kb != null && Kb.escapeKey.wasPressedThisFrame;
         public override bool TogglePressed => Kb != null && Kb.tabKey.wasPressedThisFrame;
+        public override bool JournalPressed => Kb != null && Kb.jKey.wasPressedThisFrame;
+        public override bool MapPressed => Kb != null && Kb.mKey.wasPressedThisFrame;
 
         public override int MenuHorizontal
         {
@@ -149,7 +157,7 @@ namespace DungeonJam
             padActive = pad != null && Mouse.current == null;
         }
 
-        public bool UsingGamepad { get { Track(); return padActive && pad != null; } }
+        public override bool UsingGamepad { get { Track(); return padActive && pad != null; } }
 
         private void Track()
         {
@@ -219,6 +227,8 @@ namespace DungeonJam
         public override bool ConfirmPressed => kb.ConfirmPressed || AnyPad(g => g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame);
         public override bool BackPressed => kb.BackPressed || AnyPad(g => g.buttonEast.wasPressedThisFrame);
         public override bool TogglePressed => kb.TogglePressed || AnyPad(g => g.buttonNorth.wasPressedThisFrame);
+        public override bool JournalPressed => kb.JournalPressed || AnyPad(g => g.selectButton.wasPressedThisFrame);
+        public override bool MapPressed => kb.MapPressed || AnyPad(g => g.rightStickButton.wasPressedThisFrame);
         public override int MenuHorizontal
         {
             get
@@ -276,8 +286,11 @@ namespace DungeonJam
         public override bool UseItemPressed => pad.leftShoulder.wasPressedThisFrame;
         public override int SlotDelta => pad.dpad.left.wasPressedThisFrame ? -1 : pad.dpad.right.wasPressedThisFrame ? 1 : 0;
         public override bool ConfirmPressed => pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame;
-        public override bool BackPressed => pad.buttonEast.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame;
+        public override bool BackPressed => pad.buttonEast.wasPressedThisFrame;
         public override bool TogglePressed => pad.buttonNorth.wasPressedThisFrame;
+        public override bool JournalPressed => pad.selectButton.wasPressedThisFrame;
+        public override bool MapPressed => pad.rightStickButton.wasPressedThisFrame;
+        public override bool UsingGamepad => true;
 
         public override int MenuHorizontal
         {

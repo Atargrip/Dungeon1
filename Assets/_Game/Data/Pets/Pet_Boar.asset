@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32b17901d939b2d499d0883d939c893c, type: 3}
+  m_Name: Pet_Boar
+  m_EditorClassIdentifier: 
+  displayName: "\u041A\u0430\u0431\u0430\u043D"
+  rarity: 0
+  prefab: {fileID: 8775084085094835147, guid: c7513285d20588a4ea6794178843ba6d, type: 3}
+  traitText: "\u0422\u0430\u0440\u0430\u043D: \u0443\u0434\u0430\u0440 \u043C\u043E\u0436\u0435\u0442
+    \u043E\u0433\u043B\u0443\u0448\u0438\u0442\u044C"
+  trait: 3
+  color: {r: 0.55, g: 0.4, b: 0.3, a: 1}
+  maxHealth: 110
+  damage: 7
+  moveSpeed: 5
+  attackRange: 1.5
+  attackArc: 140
+  attackCooldown: 1.2
+  telegraphTime: 0.22
+  ranged: 0
+  projectilePrefab: {fileID: 0}
+  projectileSpeed: 13
+  preferredDistance: 6

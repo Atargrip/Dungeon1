@@ -11,7 +11,8 @@ namespace DungeonJam
     {
         private const float Timeout = 4.5f;
 
-        public static IEnumerator Roll(Vector3 landAt, Vector3 throwDir, int fallback, Color tint, System.Action<int> onSettled)
+        /// <param name="force">Кубик катится по-настоящему, но ложится числом fallback (сюжетные броски).</param>
+        public static IEnumerator Roll(Vector3 landAt, Vector3 throwDir, int fallback, Color tint, System.Action<int> onSettled, bool force = false)
         {
             var gm = GameManager.Instance;
             var prefab = gm != null && gm.theme != null ? gm.theme.dice : null;
@@ -64,6 +65,16 @@ namespace DungeonJam
             die.transform.SetPositionAndRotation(start, Random.rotationUniform);
             rb.linearVelocity = throwDir * Random.Range(4.5f, 6f) + Vector3.down * 1.5f;
             rb.angularVelocity = Random.onUnitSphere * Random.Range(18f, 28f);
+            // Бросок: вспышка у руки, свист и светящийся след в полёте.
+            PixelFx.Burst(start, tint * 2.5f, 10, 3f, 0.1f, 0.3f);
+            AudioManager.PlayAt(SoundId.Dash, start, 0.45f, 1.5f);
+            var trail = die.AddComponent<TrailRenderer>();
+            trail.time = 0.25f;
+            trail.startWidth = 0.35f;
+            trail.endWidth = 0f;
+            trail.minVertexDistance = 0.08f;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.sharedMaterial = VFX.CreateMaterial(tint * 2.2f);
 
             // Ждём, пока кубик успокоится.
             float t = 0f, still = 0f;
@@ -80,7 +91,7 @@ namespace DungeonJam
 
             int result = fallback;
             bool honest = false;
-            if (!lost && faces != null && t < Timeout)
+            if (!force && !lost && faces != null && t < Timeout)
             {
                 int top = TopFace(die.transform, faces, out float dot);
                 // Кубик лёг гранью (а не завис на ребре стены) — число честное.
@@ -111,7 +122,10 @@ namespace DungeonJam
             Vector3 at = die.transform.position;
             Color numColor = result == 20 ? new Color(1f, 0.85f, 0.2f) : result == 1 ? new Color(1f, 0.3f, 0.25f) : Color.white;
             var label = WorldText.Create(null, at + Vector3.up * 1.3f, result.ToString(), numColor, 2.2f);
+            label.gameObject.AddComponent<PunchScale>().Init(result >= 15 || result == 1 ? 2.2f : 1.6f, 0.45f);
+            if (trail != null) trail.emitting = false;
             VFX.Ring(at, 2f, tint * 3f, 0.5f);
+            TierFx(result, at);
             if (result == 20) yield return Critical(die, glow, at);
             else if (result == 1) yield return Fumble(die, glow, at);
             AudioManager.PlayAt(result >= 15 ? SoundId.LevelUp : result <= 5 ? SoundId.PlayerDown : SoundId.UiConfirm, at, 0.8f);
@@ -126,8 +140,40 @@ namespace DungeonJam
                 die.transform.localScale = baseScale * (1f - f);
                 yield return null;
             }
+            if (trail != null && trail.sharedMaterial != null) Object.Destroy(trail.sharedMaterial);
             Object.Destroy(die);
             if (label != null) Object.Destroy(label.gameObject);
+        }
+
+        /// <summary>Эффект по силе броска: 2–9 — серый дымок, 10–14 — голубое кольцо, 15–19 — золотые искры, 20 — лучи.</summary>
+        private static void TierFx(int r, Vector3 at)
+        {
+            if (r == 1) { PixelFx.Chunks(at + Vector3.up * 0.3f, new[] { new Color(0.35f, 0.33f, 0.34f), new Color(0.6f, 0.2f, 0.18f) }, 14, 3f, 0.1f, 0.2f); return; }
+            if (r <= 9)
+            {
+                PixelFx.Smoke(at + Vector3.up * 0.2f, 6, 0.22f, new Color(0.5f, 0.5f, 0.52f), 0.3f);
+                return;
+            }
+            if (r <= 14)
+            {
+                var blue = new Color(0.6f, 1.6f, 3f);
+                PixelFx.RingBurst(at, 0.9f, blue, 18, 1.5f, 2.5f, 0.1f);
+                return;
+            }
+            var gold = new Color(3f, 2.3f, 0.5f);
+            PixelFx.Burst(at + Vector3.up * 0.4f, gold, r == 20 ? 40 : 22, r == 20 ? 7f : 5f, 0.12f, 1.3f);
+            PixelFx.Rise(at, gold, r == 20 ? 30 : 14, 1.2f, 2.5f, 0.08f);
+            PixelFx.Flash(at + Vector3.up, new Color(1f, 0.8f, 0.3f), r == 20 ? 10f : 5f, 6f, 0.3f);
+            if (r == 20)
+            {
+                // Лучи славы: 8 светящихся лучей веером вверх и конфетти.
+                for (int i = 0; i < 8; i++)
+                {
+                    var d = Quaternion.Euler(0f, i * 45f, 0f) * new Vector3(0f, 1.6f, 0.9f);
+                    VFX.Beam(at + Vector3.up * 0.3f, at + Vector3.up * 0.3f + d * 3f, new Color(4f, 3.2f, 1f), 0.9f);
+                }
+                PixelFx.Confetti(at + Vector3.up * 0.3f, 60, 7f);
+            }
         }
 
         /// <summary>Номер грани, смотрящей вверх, и насколько ровно (косинус угла с вертикалью).</summary>
@@ -240,6 +286,30 @@ namespace DungeonJam
             else r.sharedMaterial = VFX.CreateMaterial(new Color(0.1f, 0.08f, 0.08f));
             r.shadowCastingMode = ShadowCastingMode.Off;
             ps.Play();
+        }
+    }
+
+    // «Прыжок» числа: появляется крупным и пружинит к обычному размеру.
+    public class PunchScale : MonoBehaviour
+    {
+        private Vector3 baseScale;
+        private float from, duration, t;
+
+        public void Init(float startMul, float d)
+        {
+            baseScale = transform.localScale;
+            from = startMul;
+            duration = d;
+            transform.localScale = baseScale * from;
+        }
+
+        private void Update()
+        {
+            if (t >= 1f) return;
+            t = Mathf.Min(1f, t + Time.unscaledDeltaTime / duration);
+            // Пружина: перелёт ниже 1 и возврат.
+            float k = 1f + (from - 1f) * Mathf.Exp(-6f * t) * Mathf.Cos(t * 14f);
+            transform.localScale = baseScale * k;
         }
     }
 

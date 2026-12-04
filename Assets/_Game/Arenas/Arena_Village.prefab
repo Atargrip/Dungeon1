@@ -477,6 +477,7 @@ MonoBehaviour:
   kind: 5
   alternatives: 0100000004000000
   alternativeChance: 0.6
+  luckOrder: 050000000400000001000000
   affectsCombat: 1
   pixelAlpha: {fileID: 2100000, guid: c14fea0389adb434289547197e8ddeb6, type: 2}
   pixelAdd: {fileID: 2100000, guid: 8ed9268c57ed7c14b8ebdb95dc6b21a7, type: 2}

@@ -11,8 +11,10 @@ namespace DungeonJam
     public class MainMenu : MonoBehaviour
     {
         public string gameScene = "Game";
-        public string title = "НАСЛЕДИЕ ОТЦА";
-        public string subtitle = "Настольная игра с картами героев · деревня, луг и лес · второй игрок в бою — на втором контроллере";
+        public string title = GameTitle;
+        public const string GameTitle = "ДИОРАМА СУДЬБЫ";
+        public const string GameSubtitle = "Брось кость судьбы и освободи отца · деревня, луг, Пещера Эха и Вершина Вечного Мороза · второй игрок в бою — на втором контроллере";
+        public string subtitle = GameSubtitle;
 
         private void Start()
         {
@@ -34,7 +36,11 @@ namespace DungeonJam
             var bg = HUD.Img("Background", root, new Color(0.02f, 0.015f, 0.03f, 0.6f));
             HUD.Stretch(bg.rectTransform, 0f, 0f, 0f, 0f);
 
-            var t = HUD.Txt("Title", root, title, 130, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.25f));
+            // Название из сценария: старые значения в сцене меню не перебивают его.
+            title = GameTitle;
+            subtitle = GameSubtitle;
+            var t = HUD.Txt("Title", root, title, 84, TextAnchor.MiddleCenter, new Color(1f, 0.6f, 0.25f));
+            GameFont.MakeTitle(t, 84);
             HUD.Place(t.rectTransform, new Vector2(0.5f, 0.7f), Vector2.zero, new Vector2(1600f, 180f));
             var s = HUD.Txt("Subtitle", root, subtitle, 30, TextAnchor.MiddleCenter, new Color(0.85f, 0.8f, 0.75f));
             HUD.Place(s.rectTransform, new Vector2(0.5f, 0.58f), Vector2.zero, new Vector2(1600f, 50f));

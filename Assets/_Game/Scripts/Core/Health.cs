@@ -24,6 +24,8 @@ namespace DungeonJam
         public bool Invulnerable { get; set; }
         /// <summary>Может ли ИИ выбрать бойца целью (ГГ в мире — нет).</summary>
         public bool Targetable { get; set; } = true;
+        /// <summary>Во сколько раз «дальше» эта цель кажется ИИ противника (питомец: ИИ бьёт его, только если он заметно ближе героя).</summary>
+        public float AggroDistanceMul { get; set; } = 1f;
         /// <summary>Ниже этого значения HP не опускается и смерть не наступает (босс пролога). 0 — выкл.</summary>
         public float DeathFloor { get; set; }
         /// <summary>Последний игрок, нанёсший урон (для награды за убийство).</summary>

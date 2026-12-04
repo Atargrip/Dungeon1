@@ -210,6 +210,11 @@ namespace DungeonJam
                 Juice.HitStop(0.035f);
                 Juice.Shake(0.12f, 0.1f);
                 Juice.Sparks(p, new Color(1f, 0.85f, 0.3f), 12, 7f);
+                // Крит: белая вспышка, крупные искры-кубики и кольцо.
+                PixelFx.Burst(p, new Color(3f, 3f, 2.6f), 10, 6.5f, 0.17f, 0.5f);
+                PixelFx.Burst(p, new Color(3f, 2.2f, 0.5f), 8, 4f, 0.12f, 0.8f);
+                PixelFx.Flash(p, new Color(1f, 0.95f, 0.8f), 7f, 5f, 0.12f);
+                VFX.Ring(target.transform.position, 1.3f, new Color(3f, 2.6f, 1.2f), 0.2f);
             }
             else Juice.Sparks(p, new Color(1f, 0.9f, 0.7f), 4, 4f);
         }
