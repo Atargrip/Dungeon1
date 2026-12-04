@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace DungeonJam
 {
-    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition, Journal, Auction, Incubator, Map }
+    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition, Journal, Auction, Incubator, Map, Menu }
 
     // Центр игры: мир (деревня, луг, лес), ГГ, колода карт, сумка зелий, золото, побеждённые NPC, сохранение.
     // Бой целиком ведёт BattleManager на этом же объекте; State == Playing означает «идёт бой на доске».
@@ -17,6 +17,25 @@ namespace DungeonJam
         public static GameManager Instance { get; private set; }
         /// <summary>Главное меню выбрало «Продолжить» — загрузить сохранение.</summary>
         public static bool ContinueRequested;
+        /// <summary>Запуск игры начинается с главного меню на чердаке.</summary>
+        public static bool MenuRequested = true;
+        /// <summary>«Новая игра» поверх старого сейва: сцена перезагружена, пролог сразу идёт из люка (без меню).</summary>
+        public static bool HatchIntroRequested;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            ContinueRequested = false;
+            MenuRequested = true;
+            HatchIntroRequested = false;
+        }
+
+        public enum AtticStartMode { None, Menu, HatchIntro }
+        /// <summary>Как сцена началась: обычная игра, меню на чердаке или пролог из люка.</summary>
+        public AtticStartMode AtticStart { get; private set; }
+        /// <summary>Куда вернуть героя при «Продолжить» (точка из сейва или старт карты).</summary>
+        public Vector3 SavedStart { get; private set; }
+        public const float MenuZoom = 0.62f;
 
         public static readonly Color[] PlayerColors =
         {
@@ -50,7 +69,6 @@ namespace DungeonJam
 
         [Header("Настройки")]
         public float maxPlayerSpread = 14f;
-        public string mainMenuScene = "MainMenu";
 
         public GameState State { get; private set; } = GameState.Transition;
         public int Gold { get; private set; }
@@ -139,7 +157,14 @@ namespace DungeonJam
             world.Build();
             HeroInput = new AnyInput();
 
-            var data = ContinueRequested ? SaveSystem.Load() : null;
+            var attic = AtticScene.Instance;
+            AtticStart = attic == null ? AtticStartMode.None
+                : HatchIntroRequested ? AtticStartMode.HatchIntro
+                : MenuRequested ? AtticStartMode.Menu : AtticStartMode.None;
+            MenuRequested = HatchIntroRequested = false;
+            // Меню загружает сейв сразу: «Продолжить» — только подъём из люка и перенос на карту.
+            var data = AtticStart == AtticStartMode.Menu || ContinueRequested ? SaveSystem.Load() : null;
+            if (AtticStart == AtticStartMode.HatchIntro) data = null;
             ContinueRequested = false;
             IsNewGame = data == null;
             if (data != null) ApplySave(data);
@@ -151,6 +176,28 @@ namespace DungeonJam
             bool samePlace = data != null && data.hasPosition && (string.IsNullOrEmpty(data.scene) ? scene == "World" : data.scene == scene)
                 && data.mapLayout == world.LayoutVersion; // карту перестроили — старая точка может оказаться в пустоте
             Vector3 start = samePlace ? data.position : world.HeroStart;
+            SavedStart = start;
+            if (AtticStart != AtticStartMode.None)
+            {
+                // Наследник ждёт внизу шахты люка; солнечный чердак в кадре меню.
+                SpawnHero(attic.HatchBottom);
+                Hero.SetScripted(true);
+                Hero.transform.position = attic.HatchBottom;
+                Hero.InputLocked = true;
+                world.OnHeroSpawned(Hero);
+                world.RefreshGates(this);
+                world.SetOverworldActive(false); // атмосфера, звуки и живность карты спят, пока мы на чердаке
+                attic.ResetChest();
+                attic.ResetHatch();
+                attic.SetSunny(true);
+                if (IsoCameraRig.Instance != null)
+                {
+                    IsoCameraRig.Instance.SetFocusOverride(attic.MenuFocus, MenuZoom);
+                    IsoCameraRig.Instance.Snap();
+                }
+                SetState(AtticStart == AtticStartMode.Menu ? GameState.Menu : GameState.Transition);
+                return;
+            }
             SpawnHero(start);
             world.OnHeroSpawned(Hero);
             world.RefreshGates(this);
@@ -696,10 +743,49 @@ namespace DungeonJam
             return null;
         }
 
+        /// <summary>Сохранить и вернуться в главное меню на чердаке (сцена перезагружается).</summary>
         public void QuitToMenu()
         {
             Save();
-            if (Application.CanStreamedLevelBeLoaded(mainMenuScene)) SceneManager.LoadScene(mainMenuScene);
+            MenuRequested = true;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        /// <summary>«Новая игра» в меню. Сейва нет — данные уже новые, пролог идёт сразу.
+        /// Сейв есть — он стирается, сцена перезагружается и пролог начинается из люка.</summary>
+        public void StartNewGameFromMenu()
+        {
+            if (IsNewGame)
+            {
+                if (StoryDirector.Instance != null) StoryDirector.Instance.BeginIntroFromHatch();
+                return;
+            }
+            SaveSystem.Delete();
+            HatchIntroRequested = true;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        /// <summary>«Продолжить» в меню: подъём из люка, касание диорамы, перенос на точку сейва.</summary>
+        public void ContinueFromMenu()
+        {
+            if (StoryDirector.Instance != null) StoryDirector.Instance.BeginContinueFromHatch(SavedStart);
+        }
+
+        /// <summary>Наследник оказывается на карте (после пролога или «Продолжить»).</summary>
+        public void ArriveInWorld(Vector3 pos)
+        {
+            SetHeroActive(true, pos);
+            if (world != null)
+            {
+                world.OnHeroSpawned(Hero);
+                world.RefreshGates(this);
+            }
+            RefreshRegionAtmosphere(true);
+            if (IsoCameraRig.Instance != null)
+            {
+                IsoCameraRig.Instance.SetFocusOverride(null);
+                IsoCameraRig.Instance.Snap();
+            }
         }
 
         public void SetState(GameState s)

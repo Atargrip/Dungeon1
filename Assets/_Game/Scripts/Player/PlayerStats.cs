@@ -39,6 +39,8 @@ namespace DungeonJam
         public float Armor { get; private set; }
         public float MaxHealth { get; private set; }
         public float MoveSpeed { get; private set; }
+        /// <summary>Темп ходьбы героев-карт относительно moveSpeed класса.</summary>
+        public const float BattlePace = 1f / 1.5f;
         public float HealthRegen { get; private set; }
         public float Thorns { get; private set; }
         public float AbilityCooldownMul { get; private set; } = 1f;
@@ -151,7 +153,9 @@ namespace DungeonJam
 
             Armor = Mathf.Clamp(total[(int)StatType.Armor], 0f, 0.7f);
             MaxHealth = cls.maxHealth * cardHealth + total[(int)StatType.MaxHealth];
-            MoveSpeed = cls.moveSpeed * cardMove * mods.moveSpeedMul * (1f + total[(int)StatType.MoveSpeed]);
+            // Герои-карты в бою ходят в 1,5 раза медленнее класса; ГГ в мире (без карты) — с прежней скоростью.
+            float pace = card != null ? BattlePace : 1f;
+            MoveSpeed = cls.moveSpeed * pace * cardMove * mods.moveSpeedMul * (1f + total[(int)StatType.MoveSpeed]);
             HealthRegen = total[(int)StatType.HealthRegen];
             Thorns = total[(int)StatType.Thorns];
             AbilityCooldownMul = Mathf.Max(0.3f, 1f - total[(int)StatType.AbilityCooldown]);

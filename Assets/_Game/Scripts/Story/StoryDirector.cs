@@ -44,7 +44,12 @@ namespace DungeonJam
             if (gm == null || ui == null) { enabled = false; return; }
             gm.StateChanged += OnStateChanged;
             AudioManager.SetAmbient(true);
-            if (!gm.IntroDone) StartCoroutine(Intro());
+            switch (gm.AtticStart)
+            {
+                case GameManager.AtticStartMode.Menu: break; // ждём выбора в меню на чердаке
+                case GameManager.AtticStartMode.HatchIntro: BeginIntroFromHatch(); break;
+                default: if (!gm.IntroDone) StartCoroutine(Intro()); break;
+            }
             OnStateChanged();
         }
 
@@ -85,6 +90,9 @@ namespace DungeonJam
                 case GameState.CardReward:
                     AudioManager.PlayMusic(null, 0.8f);
                     break;
+                case GameState.Menu:
+                    AudioManager.PlayMusic(SoundId.MusicMenu);
+                    break;
                 case GameState.Transition:
                 case GameState.Cutscene:
                     break;
@@ -111,12 +119,121 @@ namespace DungeonJam
                 attic.ResetChest();
                 gm.SetHeroActive(true, attic.HeroPosition);
                 hero.transform.rotation = attic.HeroRotation;
+                hero.FaceDirection(attic.HeroRotation * Vector3.forward);
+                // «Дождь стихает»: тучи расходятся, в окно снова бьёт солнце.
+                attic.ResetHatch();
+                attic.SetSunny(false);
+                StartCoroutine(attic.ChangeWeather(1f, 7f));
                 if (cam != null) { cam.SetFocusOverride(attic.Focus, 0.5f); cam.Snap(); }
             }
             AudioManager.SetAmbient(false);
             if (!string.IsNullOrEmpty(introCaption)) yield return ui.Caption(introCaption, 3.2f);
             yield return ui.FadeTo(Color.black, 0f, 1.2f);
+            yield return IntroFromChest(attic, hero, cam);
+        }
 
+        // ---------------- Главное меню на чердаке: подъём из люка ----------------
+        public void BeginIntroFromHatch()
+        {
+            if (introRunning) return;
+            StartCoroutine(IntroFromHatch());
+        }
+
+        public void BeginContinueFromHatch(Vector3 savedPos)
+        {
+            if (introRunning) return;
+            StartCoroutine(ContinueFromHatch(savedPos));
+        }
+
+        /// <summary>Новая игра: Наследник поднимается из люка, солнце уходит за тучи, начинается дождь — и пролог с сундуком.</summary>
+        private IEnumerator IntroFromHatch()
+        {
+            introRunning = true;
+            yield return null;
+            var attic = AtticScene.Instance;
+            var cam = IsoCameraRig.Instance;
+            var hero = gm.Hero;
+            gm.SetState(GameState.Overworld);
+            gm.BeginCutscene();
+            if (hero != null) hero.InputLocked = true;
+            AudioManager.SetAmbient(false);
+            AudioManager.PlayMusic(null, 2.5f);
+            if (attic == null || hero == null) { yield return IntroFromChest(attic, hero, cam); yield break; }
+
+            // Камера сперва к люку, пока Наследник поднимается, потом за ним к столу.
+            StartCoroutine(GlideCamera(attic.MenuFocus, attic.HatchFocus, GameManager.MenuZoom, 0.55f, 1.3f));
+            yield return attic.OpenHatch();
+            yield return attic.ClimbOut(hero);
+            // Солнце уходит за тучи, по стеклу стучит дождь.
+            StartCoroutine(attic.ChangeWeather(0f, 3.5f));
+            StartCoroutine(GlideCamera(attic.HatchFocus, attic.Focus, 0.55f, 0.5f, 1.8f));
+            if (!string.IsNullOrEmpty(introCaption)) StartCoroutine(ui.Caption(introCaption, 3.2f));
+            yield return AtticScene.WalkTo(hero, attic.HeroPosition, 2.2f);
+            hero.FaceDirection(attic.HeroRotation * Vector3.forward);
+            hero.transform.rotation = attic.HeroRotation;
+            yield return new WaitForSeconds(2.4f);
+            yield return IntroFromChest(attic, hero, cam);
+        }
+
+        /// <summary>«Продолжить»: подъём из люка, Наследник касается отцовской диорамы — и вспышка переносит его на точку сейва.</summary>
+        private IEnumerator ContinueFromHatch(Vector3 savedPos)
+        {
+            introRunning = true;
+            yield return null;
+            var attic = AtticScene.Instance;
+            var cam = IsoCameraRig.Instance;
+            var hero = gm.Hero;
+            gm.SetState(GameState.Overworld);
+            gm.BeginCutscene();
+            if (hero != null) hero.InputLocked = true;
+            AudioManager.PlayMusic(null, 2f);
+            if (attic != null && hero != null)
+            {
+                StartCoroutine(GlideCamera(attic.MenuFocus, attic.HatchFocus, GameManager.MenuZoom, 0.55f, 1.3f));
+                yield return attic.OpenHatch();
+                yield return attic.ClimbOut(hero);
+                StartCoroutine(GlideCamera(attic.HatchFocus, attic.Focus, 0.55f, 0.5f, 1.6f));
+                yield return AtticScene.WalkTo(hero, attic.DicePosition, 2.6f, 2.1f);
+                hero.FaceDirection(attic.DicePosition - hero.transform.position);
+                yield return new WaitForSeconds(0.25f);
+                // Ладонь на диораму: свет пробегает по регионам.
+                var anim = hero.GetComponentInChildren<BlockyAnimator>();
+                if (anim != null) anim.Attack(BlockyAnimator.Style.Cast, 0.7f);
+                yield return new WaitForSeconds(0.35f);
+                PixelFx.Rise(attic.DicePosition - Vector3.up * 0.1f, new Color(1.2f, 2.4f, 5f), 36, 1.3f, 1.6f, 0.05f);
+                AudioManager.Play(SoundId.PortalEnter);
+                VFX.Burst(attic.DicePosition, 0.3f, 6f, new Color(1.2f, 2.4f, 5f), 0.6f);
+                yield return ui.FadeTo(new Color(0.55f, 0.8f, 1f), 1f, 0.6f);
+            }
+            gm.ArriveInWorld(savedPos);
+            AudioManager.SetAmbient(true);
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return ui.FadeTo(new Color(0.55f, 0.8f, 1f), 0f, 1.1f);
+            gm.EndCutscene();
+            if (hero != null) hero.InputLocked = false;
+            introRunning = false;
+            // Пролог не был досмотрен (вышли из игры на чердаке) — кости не бросались, но карты уже в колоде.
+            if (!gm.IntroDone) { gm.IntroDone = true; gm.Save(); }
+        }
+
+        /// <summary>Камера плавно переезжает из кадра меню в кадр пролога.</summary>
+        private IEnumerator GlideCamera(Vector3 from, Vector3 to, float zoomFrom, float zoomTo, float duration)
+        {
+            var cam = IsoCameraRig.Instance;
+            if (cam == null) yield break;
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.unscaledDeltaTime / Mathf.Max(0.05f, duration);
+                float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+                cam.SetFocusOverride(Vector3.Lerp(from, to, e), Mathf.Lerp(zoomFrom, zoomTo, e));
+                yield return null;
+            }
+        }
+
+        // Сундук → письмо → бросок D20 → вспышка → деревня.
+        private IEnumerator IntroFromChest(AtticScene attic, PlayerController hero, IsoCameraRig cam)
+        {
             if (attic != null)
             {
                 yield return attic.OpenChest();
@@ -138,8 +255,7 @@ namespace DungeonJam
             AudioManager.Play(SoundId.PortalEnter);
             if (attic != null) VFX.Burst(attic.DicePosition, 0.3f, 6f, new Color(1.2f, 2.4f, 5f), 0.6f);
             yield return ui.FadeTo(new Color(0.55f, 0.8f, 1f), 1f, 0.45f);
-            if (hero != null && gm.world != null) gm.SetHeroActive(true, gm.world.HeroStart);
-            if (cam != null) { cam.SetFocusOverride(null); cam.Snap(); }
+            if (hero != null && gm.world != null) gm.ArriveInWorld(gm.world.HeroStart);
             AudioManager.SetAmbient(true);
             yield return new WaitForSecondsRealtime(0.3f);
             yield return ui.FadeTo(new Color(0.55f, 0.8f, 1f), 0f, 1.1f);

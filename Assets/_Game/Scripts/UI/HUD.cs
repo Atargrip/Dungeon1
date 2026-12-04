@@ -452,6 +452,11 @@ namespace DungeonJam
             float dt = Time.unscaledDeltaTime;
             var st = gm.State;
             bool inBattle = battle != null && battle.InBattle;
+            // Главное меню и катсцены на чердаке — HUD скрыт (выбор легендарной карты в эпилоге — виден).
+            bool show = st != GameState.Menu
+                        && !(gm.InAttic && (st == GameState.Cutscene || st == GameState.Overworld || st == GameState.Transition));
+            if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
+            if (!show) return;
 
             // Золото.
             goldPunch = Mathf.MoveTowards(goldPunch, 0f, dt * 4f);

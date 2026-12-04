@@ -11,7 +11,7 @@ using UnityEngine.Rendering.Universal;
 namespace DungeonJam.EditorTools
 {
 // Генерирует весь шаблон: материалы, префабы-плейсхолдеры, данные (классы/враги/предметы/уровни),
-// профиль пост-обработки, сцены MainMenu и Dungeon, настройки URP.
+// профиль пост-обработки, сцены Game (с меню на чердаке) и World, настройки URP.
 // Меню: Tools > Dungeon > Build Template. Batch: -executeMethod DungeonJam.EditorTools.DungeonTemplateBuilder.Build
 //
 // Префабы, материалы и сцены пересоздаются при каждом запуске.
@@ -71,7 +71,7 @@ public static class DungeonTemplateBuilder
                 "Пересоздать префабы, материалы и сцены шаблона?\n(Данные баланса в Assets/_Game/Data не перезаписываются.)",
                 "Собрать", "Отмена")) return;
         Build();
-        EditorSceneManager.OpenScene(MenuScenePath);
+        EditorSceneManager.OpenScene(DioramaGameScenePath);
     }
 
     public static void Build()
@@ -104,7 +104,8 @@ public static class DungeonTemplateBuilder
         var profile = CreateVolumeProfile();
         var worldProfile = CreateWorldVolumeProfile();
         ConfigureUrp();
-        BuildMenuScene(profile);
+        // Отдельной сцены меню больше нет — меню живёт на чердаке в Game.unity.
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuScenePath) != null) AssetDatabase.DeleteAsset(MenuScenePath);
         BuildWorldScene(data, worldProfile);
         BuildDioramaGameScene(data, worldProfile);
         // Старая сцена подземелья больше не используется.
@@ -112,13 +113,12 @@ public static class DungeonTemplateBuilder
 
         EditorBuildSettings.scenes = new[]
         {
-            new EditorBuildSettingsScene(MenuScenePath, true),
             new EditorBuildSettingsScene(DioramaGameScenePath, true),
             new EditorBuildSettingsScene(GameScenePath, true)
         };
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("[DungeonTemplate] Шаблон собран. Откройте " + MenuScenePath + " и нажмите Play.");
+        Debug.Log("[DungeonTemplate] Шаблон собран. Откройте " + DioramaGameScenePath + " и нажмите Play.");
     }
 
     // =====================================================================
@@ -1709,29 +1709,14 @@ public static class DungeonTemplateBuilder
         RenderSettings.fogEndDistance = 85f;
     }
 
-    private static void BuildMenuScene(VolumeProfile profile)
+    /// <summary>Меню живёт на чердаке в Game.unity: старая сцена меню удаляется, Game — первая в сборке.</summary>
+    private static void UseAtticMenuScenes()
     {
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        SetupRenderSettings();
-        var cam = CreateCamera(new Color(0.02f, 0.015f, 0.03f));
-        cam.transform.SetPositionAndRotation(new Vector3(0f, 3f, -8f), Quaternion.Euler(12f, 0f, 0f));
-        CreateVolume(profile);
-
-        // Небольшая декорация за меню: пол и факелы.
-        var floor = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/Throne/Floor_A.prefab");
-        var wall = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/ThroneGold/Wall_A.prefab");
-        var torch = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Tiles/ThroneGold/Torch.prefab");
-        var deco = new GameObject("Decoration").transform;
-        for (int x = -6; x <= 6; x++)
-        {
-            for (int z = -2; z <= 4; z++) PrefabUtility.InstantiatePrefab(floor, deco).Also(g => ((GameObject)g).transform.position = new Vector3(x * 2f, 0f, z * 2f));
-            PrefabUtility.InstantiatePrefab(wall, deco).Also(g => ((GameObject)g).transform.position = new Vector3(x * 2f, 0f, 10f));
-        }
-        foreach (float x in new[] { -6f, 0f, 6f })
-            PrefabUtility.InstantiatePrefab(torch, deco).Also(g => ((GameObject)g).transform.SetPositionAndRotation(new Vector3(x, 0f, 9f), Quaternion.Euler(0f, 180f, 0f)));
-
-        new GameObject("MainMenu").AddComponent<MainMenu>();
-        EditorSceneManager.SaveScene(scene, MenuScenePath);
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuScenePath) != null) AssetDatabase.DeleteAsset(MenuScenePath);
+        var list = new System.Collections.Generic.List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(DioramaGameScenePath, true) };
+        foreach (var sc in EditorBuildSettings.scenes)
+            if (sc.path != MenuScenePath && sc.path != DioramaGameScenePath) list.Add(sc);
+        EditorBuildSettings.scenes = list.ToArray();
     }
 
     private static void BuildWorldScene(Data data, VolumeProfile profile)
@@ -1784,6 +1769,8 @@ public static class DungeonTemplateBuilder
     private static void CreateHudAndStory(Data data)
     {
         new GameObject("HUD").AddComponent<HUD>();
+        // Главное меню — на чердаке в самой сцене игры (само выключается, если сцена стартует не с меню).
+        new GameObject("AtticMenu").AddComponent<AtticMenu>();
 
         // Сюжет и обучение
         var storyGo = new GameObject("Story");
@@ -2120,6 +2107,7 @@ public static class DungeonTemplateBuilder
             storyDir.finaleCaption = "Проклятие снято. Диорама судьбы — твоя." + "\n" + "Спасибо за игру!";
         }
         EditorSceneManager.SaveScene(scene, DioramaGameScenePath);
+        UseAtticMenuScenes();
         Debug.Log("[DungeonTemplate] Сцена игры на карте-диораме: " + DioramaGameScenePath);
     }
 

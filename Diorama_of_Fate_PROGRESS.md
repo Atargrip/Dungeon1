@@ -136,6 +136,21 @@
   - Конфетти: сундук (`WorldChest`), вылупление (`IncubatorStation`, ещё скорлупа), новый уровень карты после боя (`BattleManager`, над героем этой карты).
 - Этап 6 по плану сделан полностью; ждёт плейтеста с геймпадом.
 
+## Этап 7. Главное меню на чердаке (сделано, проверено в Play Mode)
+
+План: `C:\Users\Aset\.claude\plans\d-unity-dungeon1-diorama-of-f-elegant-hammock-of-488b0f16-a1e3-4cab-a339-59554fb134d3.md`.
+
+- Отдельной сцены `MainMenu.unity` и `MainMenu.cs` больше нет. Меню — `Scripts/UI/AtticMenu.cs` в `Game.unity`, Game — первая сцена в сборке (`DungeonTemplateBuilder.UseAtticMenuScenes`).
+- Пункты: Продолжить (серый без сейва) / Новая игра (при сейве — подтверждение) / Настройки / Выйти. Выделенный пункт — солнечный цвет, сдвиг, голубой ромб-D20. Уход: пункты по очереди влево, название и тень тают.
+- Настройки — `Scripts/Core/GameSettings.cs` (PlayerPrefs): общая громкость, музыка, звуки, полный экран, разрешение, тряска экрана (`IsoCameraRig.Shake` смотрит на флаг).
+- Запуск: `GameManager.MenuRequested` (сброс статиков в `ResetStatics`), `AtticStart` = Menu / HatchIntro / None. В меню сейв уже загружен, герой ждёт внизу шахты люка (`PlayerController.SetScripted`), карта спит (`SetOverworldActive(false)`), состояние `GameState.Menu` (HUD скрыт).
+- «Продолжить» — `StoryDirector.ContinueFromHatch`: люк, подъём, проход к столу, касание диорамы, голубая вспышка, `GameManager.ArriveInWorld(SavedStart)`.
+- «Новая игра» без сейва — сразу `IntroFromHatch`; поверх сейва — сейв стирается, сцена перезагружается с `HatchIntroRequested`. `IntroFromHatch`: подъём, солнце уходит за тучи (`AtticScene.ChangeWeather(0)`), дождь, дальше прежний пролог (`IntroFromChest`).
+- Чердак (`VoxelModels.Attic`): стропила повёрнуты на 180° по Y, люк в полу у ближнего края (шахта, лестница, крышка `HatchLid` на петлях к +X), отдельное стекло окна, маркеры `HatchBottom/HatchTop/SunWindow/MenuFocus`.
+- `AtticScene`: солнце/гроза (spot-луч, полосы `FX_Ray`, пыль `FX_PixelAdd`, цвет стекла, дождь, молнии, звук `AmbMeadow`/`AmbRain`), своя атмосфера в LateUpdate (тёмный фон без тумана, приглушённое солнце карты), `OpenHatch`, `ClimbOut` (поза `BlockyAnimator.Climb`), `WalkTo`. В эпилоге дождь стихает и выходит солнце.
+- HUD и трекер заданий скрыты в катсценах на чердаке.
+- На плейтест: геймпад в меню (стик/крестовина, A/B), звук и вид меню; полный экран и разрешение в редакторе не применяются — проверять в сборке.
+
 ## Как проверять (Unity CLI)
 
 - Компиляция: `unity recompile --timeout 240`. Сборка сцены: `unity command script eval --timeout 600 --code 'UnityEditor.EditorApplication.ExecuteMenuItem("Tools/Dungeon/Build Diorama Game Scene"); return "R ok";'`. Вывод eval иногда пустой — возвращать строку с префиксом `R` и фильтровать `grep "^R"`. Ошибка «сервер Pipeline недоступен» сразу после перекомпиляции — просто повторить.

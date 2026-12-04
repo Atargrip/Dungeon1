@@ -308,6 +308,7 @@ namespace DungeonJam
         private void UpdateAmbience(GameManager gm)
         {
             if (!overworldActive) return;
+            if (gm.InAttic) { bedRegion = -2; return; } // на чердаке звук ведёт AtticScene (солнце / дождь)
             int r = gm.Region;
             if (r != bedRegion)
             {

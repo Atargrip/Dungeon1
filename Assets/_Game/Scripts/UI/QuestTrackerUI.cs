@@ -67,7 +67,7 @@ namespace DungeonJam
             var qm = QuestManager.Instance;
             var battle = BattleManager.Instance;
             bool inBattle = battle != null && battle.InBattle;
-            bool show = gm != null && qm != null && !inBattle &&
+            bool show = gm != null && qm != null && !inBattle && !gm.InAttic &&
                         (gm.State == GameState.Overworld || gm.State == GameState.Cutscene || gm.State == GameState.Shop);
             var q = show ? qm.Tracked : null;
             if (q == null)

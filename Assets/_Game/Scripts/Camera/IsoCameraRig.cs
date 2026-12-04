@@ -74,6 +74,7 @@ namespace DungeonJam
         /// <summary>Тряска камеры: амплитуда в метрах, затухает за duration.</summary>
         public void Shake(float amplitude, float duration)
         {
+            if (!GameSettings.ScreenShake) return;
             float remaining = shakeTime > 0f ? shakeAmplitude * Mathf.Clamp01(shakeTime / shakeDuration) : 0f;
             if (remaining >= amplitude) return; // текущая тряска сильнее — не перебиваем
             shakeAmplitude = amplitude;

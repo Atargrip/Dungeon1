@@ -16,11 +16,14 @@ namespace DungeonJam
         public float fullSpeed = 5f;
         public float strideLength = 1.4f;
 
+        /// <summary>Поза лазания по лестнице, 0..1 (руки тянутся вверх, ноги шагают по перекладинам).</summary>
+        public float Climb { get; set; }
+
         private Transform hips, torso, head, armL, armR, legL, legR, cape;
         private Quaternion rArmL, rArmR, rLegL, rLegR, rTorso, rHead, rCape;
         private Vector3 hipsPos;
         private Vector3 lastPos;
-        private float speed, phase, time;
+        private float speed, phase, time, climbPhase;
         private float actionT = 1f, actionDur = 0.3f, windup, hitT = 1f;
         private Style actionStyle;
 
@@ -76,6 +79,7 @@ namespace DungeonJam
 
             Vector3 p = transform.position;
             Vector3 d = p - lastPos;
+            float vy = Mathf.Abs(d.y) / dt;
             d.y = 0f;
             lastPos = p;
             float inst = d.magnitude / dt;
@@ -141,6 +145,20 @@ namespace DungeonJam
                 }
             }
 
+            // Лестница: руки поочерёдно перехватывают тетивы, ноги переступают — в такт подъёму.
+            float legSw = sw;
+            if (Climb > 0f)
+            {
+                climbPhase += Mathf.Min(vy, 6f) * dt * (Mathf.PI / 0.34f);
+                float c = Mathf.Sin(climbPhase), k = Climb;
+                armRX = Mathf.Lerp(armRX, -150f + 28f * c, k);
+                armLX = Mathf.Lerp(armLX, -150f - 28f * c, k);
+                armRZ = Mathf.Lerp(armRZ, -8f, k);
+                armLZ = Mathf.Lerp(armLZ, 8f, k);
+                legSw = Mathf.Lerp(sw, 40f * c, k);
+                torsoX = Mathf.Lerp(torsoX, 6f, k);
+            }
+
             // Реакция на урон — отклон назад.
             if (hitT < 1f)
             {
@@ -149,8 +167,8 @@ namespace DungeonJam
             }
 
             float breathe = Mathf.Sin(time * 2.2f) * idle;
-            if (legL) legL.localRotation = rLegL * Quaternion.Euler(sw, 0f, 0f);
-            if (legR) legR.localRotation = rLegR * Quaternion.Euler(-sw, 0f, 0f);
+            if (legL) legL.localRotation = rLegL * Quaternion.Euler(Climb > 0f ? Mathf.Min(0f, -legSw) - 10f : sw, 0f, 0f);
+            if (legR) legR.localRotation = rLegR * Quaternion.Euler(Climb > 0f ? Mathf.Min(0f, legSw) - 10f : -sw, 0f, 0f);
             if (armL) armL.localRotation = rArmL * Quaternion.Euler(armLX + breathe * 2f, armLY, armLZ + 3f * idle);
             if (armR) armR.localRotation = rArmR * Quaternion.Euler(armRX + breathe * 2f, armRY, armRZ - 3f * idle);
             if (torso) torso.localRotation = rTorso * Quaternion.Euler(torsoX + 4f * move, torsoY, Mathf.Sin(phase) * 2.5f * move);

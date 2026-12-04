@@ -129,6 +129,12 @@ namespace DungeonJam
             HUD.Stretch(letterBody.rectTransform, 122f, 172f, 122f, 250f);
             letterSign = HUD.Txt("Sign", paper, "", 32, TextAnchor.MiddleRight, new Color(0.42f, 0.1f, 0.06f));
             HUD.Stretch(letterSign.rectTransform, 122f, 665f, 290f, 165f);
+            // Чернила на пергаменте — без чёрной обводки HUD: на мелком кегле она сливает буквы в жирное пятно.
+            foreach (var t in new[] { letterTitle, letterBody, letterSign })
+            {
+                var o = t.GetComponent<Outline>();
+                if (o != null) Destroy(o);
+            }
             letterHint = HUD.Txt("Hint", letterDim.rectTransform, "", 24, TextAnchor.LowerCenter, new Color(1f, 0.85f, 0.5f));
             HUD.Place(letterHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(1400f, 36f), new Vector2(0.5f, 0f));
             letter.SetActive(false);

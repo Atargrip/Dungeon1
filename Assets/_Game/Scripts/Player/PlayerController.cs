@@ -117,6 +117,24 @@ namespace DungeonJam
             return null;
         }
 
+        /// <summary>Катсцена ведёт героя сама (подъём из люка, проход к столу): контроллер и гравитация выключены.</summary>
+        public bool Scripted { get; private set; }
+
+        public void SetScripted(bool on)
+        {
+            Scripted = on;
+            if (cc != null) cc.enabled = !on;
+            verticalVelocity = 0f;
+            dashTimer = 0f;
+        }
+
+        /// <summary>Повернуть героя (катсцены).</summary>
+        public void FaceDirection(Vector3 dir)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.0001f) Facing = dir.normalized;
+        }
+
         public void Teleport(Vector3 pos)
         {
             cc.enabled = false;
@@ -168,6 +186,7 @@ namespace DungeonJam
         private void Update()
         {
             if (Input == null) return;
+            if (Scripted) { UpdateVisual(); return; }
             float dt = Time.deltaTime;
             var gm = GameManager.Instance;
             // В бою — всё; в мире (ГГ) — только ходьба.
