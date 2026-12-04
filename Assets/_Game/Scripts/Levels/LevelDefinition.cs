@@ -48,6 +48,8 @@ namespace DungeonJam
         [Header("Внешний вид")]
         [Tooltip("Набор тайлов и декора этажа. Пусто — тайлы из DungeonTheme без декора")]
         public LevelStyle style;
+        [Tooltip("Арена боя — префаб с ArenaLayout (Assets/_Game/Arenas). Пусто — старая процедурная доска")]
+        public GameObject arenaPrefab;
 
         [Header("Атмосфера")]
         public Color ambientColor = new Color(0.22f, 0.22f, 0.3f);

@@ -14,6 +14,10 @@ namespace DungeonJam
         public readonly List<Vector3> enemySpawns = new List<Vector3>();
         public readonly List<Vector3> mobSpawns = new List<Vector3>();
         public NavMeshSurface surface;
+        /// <summary>Разметка арены-префаба (null — процедурная доска).</summary>
+        public ArenaLayout layout;
+        public Bounds? cameraBounds;
+        public float killY = float.NegativeInfinity;
 
         public void Destroy()
         {
@@ -35,6 +39,8 @@ namespace DungeonJam
         /// <param name="size">Сторона поля в клетках (без рамки).</param>
         public static Arena Build(LevelDefinition def, DungeonTheme theme, int seed, int size = 12)
         {
+            if (def != null && def.arenaPrefab != null && def.arenaPrefab.GetComponent<ArenaLayout>() != null)
+                return BuildFromPrefab(def.arenaPrefab);
             var rng = new System.Random(seed);
             var arena = new Arena();
             float tile = theme != null ? theme.tileSize : 2f;
@@ -141,6 +147,32 @@ namespace DungeonJam
 
             StaticBatchingUtility.Combine(floorParent.gameObject);
             arena.surface = root.gameObject.AddComponent<NavMeshSurface>();
+            arena.surface.collectObjects = CollectObjects.Children;
+            arena.surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
+            arena.surface.BuildNavMesh();
+            return arena;
+        }
+
+        /// <summary>Арена, собранная руками: префаб ставится в Origin, точки — из ArenaSpawn, NavMesh печётся заново.</summary>
+        private static Arena BuildFromPrefab(GameObject prefab)
+        {
+            var go = Object.Instantiate(prefab, Origin, Quaternion.identity);
+            go.name = "Arena_" + prefab.name;
+            var layout = go.GetComponent<ArenaLayout>();
+            var arena = new Arena { root = go.transform, layout = layout };
+            arena.center = layout.WorldCenter;
+            arena.cameraBounds = layout.WorldCameraBounds;
+            arena.killY = go.transform.position.y + layout.killY;
+            arena.playerSpawns.AddRange(layout.Spawns(ArenaSpawnKind.Player));
+            arena.enemySpawns.AddRange(layout.Spawns(ArenaSpawnKind.Enemy));
+            arena.mobSpawns.AddRange(layout.Spawns(ArenaSpawnKind.Mob));
+            // Без точек — запасные у центра, чтобы бой не сломался из-за правок.
+            if (arena.playerSpawns.Count == 0) arena.playerSpawns.Add(arena.center + Vector3.left * 6f);
+            if (arena.enemySpawns.Count == 0) arena.enemySpawns.Add(arena.center + Vector3.right * 6f);
+            if (arena.mobSpawns.Count == 0) arena.mobSpawns.AddRange(arena.enemySpawns);
+            layout.RegisterOccluders();
+
+            arena.surface = go.AddComponent<NavMeshSurface>();
             arena.surface.collectObjects = CollectObjects.Children;
             arena.surface.useGeometry = UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders;
             arena.surface.BuildNavMesh();

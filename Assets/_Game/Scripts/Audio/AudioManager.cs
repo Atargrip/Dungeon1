@@ -124,6 +124,17 @@ namespace DungeonJam
 
         public static void SetAmbient(bool on) => Instance.SetAmbientInternal(on);
 
+        /// <summary>Клип из библиотеки (для своих зацикленных источников, например погоды арены). null — нет.</summary>
+        public static AudioClip Clip(SoundId id, out float volume)
+        {
+            volume = 0f;
+            var lib = Instance.library;
+            var e = lib != null ? lib.Get(id) : null;
+            if (e == null || e.clips == null || e.clips.Length == 0) return null;
+            volume = e.volume;
+            return e.clips[Random.Range(0, e.clips.Length)];
+        }
+
         private void SwitchMusic(SoundId? id, float fade)
         {
             if (currentMusic == id) return;

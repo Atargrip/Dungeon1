@@ -54,14 +54,8 @@ namespace DungeonJam.EditorTools
             w.wheat = Mat("V_Wheat", Noise3("Wheat", 16, 321, Hex("b38a33"), Hex("d2a94a"), Hex("e8c766"), 1), 0.05f);
             w.stoneLight = Mat("V_StoneLight", Noise3("StoneLight", 16, 323, Hex("7d7f7a"), Hex("969891"), Hex("b0b2aa"), 2), 0.15f);
             w.ivory = Mat("V_Ivory", Noise3("Ivory", 16, 325, Hex("e2d9c0"), Hex("efe7d1"), Hex("faf4e2"), 2), 0.55f);
-            w.tableWood = Mat("V_TableWood", Tex("TableWood", 16, (x, y) =>
-            {
-                int plank = y / 4;
-                if (y % 4 == 0) return Jitter(Hex("2a1a0f"), Hash(x, y, 327), 0.1f);
-                float tone = 0.85f + 0.3f * Hash(plank, 0, 328);
-                bool grain = Hash(x / 3, plank, 329) < 0.3f;
-                return Jitter(Hex("6a4326") * (grain ? 0.8f : tone), Hash(x, y, 330), 0.06f);
-            }), 0.35f);
+            // Стол отца огромный (84 м под диорамой) — текстура 256 px, рисунок повторяется раз в 16 м.
+            w.tableWood = MatN("V_TableWood", PlanksTex("TableWood", 327, 256, 8, Hex("6a4326"), Hex("2a1a0f"), true, 0.45f), 0.35f);
             w.pine = Mat("V_Pine", Noise3("Pine", 16, 331, Hex("1a3324"), Hex("244a31"), Hex("316340"), 2), 0.1f);
             w.pineDark = Mat("V_PineDark", Noise3("PineDark", 16, 333, Hex("12261a"), Hex("1a3324"), Hex("244a31"), 2), 0.1f);
             w.clothBlue = Mat("V_ClothBlue", Cloth("ClothBlue", Hex("2f4f8a"), Hex("213866"), 335), 0.08f);
@@ -390,17 +384,134 @@ namespace DungeonJam.EditorTools
             return WorldPrefab(go, id);
         }
 
-        /// <summary>Кубик d20: многогранник из повёрнутых блоков цвета слоновой кости с золотыми гранями.</summary>
+        // Пиксельный шрифт 3×5 для цифр на гранях (сверху вниз).
+        private static readonly string[] Digits3x5 =
+        {
+            "111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+            "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"
+        };
+
+        /// <summary>
+        /// Кубик d20: икосаэдр (20 треугольных граней) цвета слоновой кости с выдавленными цифрами 1–20 и тёмной кромкой.
+        /// Противоположные грани в сумме дают 21, как у настоящего кубика. DieFaces хранит грани для броска.
+        /// </summary>
         public static GameObject Dice(string id)
         {
             var go = new GameObject(id);
-            new VB()
-                .Box(Vector3.zero, new Vector3(0.75f, 0.75f, 0.75f), W.ivory, new Vector3(45f, 0f, 35f))
-                .Box(Vector3.zero, new Vector3(0.75f, 0.75f, 0.75f), W.ivory, new Vector3(0f, 45f, 35f))
-                .Box(Vector3.zero, new Vector3(0.7f, 0.7f, 0.7f), W.ivory, new Vector3(35f, 35f, 0f))
-                .Box(Vector3.zero, new Vector3(0.86f, 0.08f, 0.86f), P.gold, new Vector3(0f, 45f, 0f))
-                .Box(Vector3.zero, new Vector3(0.08f, 0.86f, 0.86f), P.gold, new Vector3(45f, 0f, 0f))
-                .Spawn("Obj_" + id, "Mesh", go.transform);
+            const float radius = 0.5f;
+            float phi = (1f + Mathf.Sqrt(5f)) * 0.5f;
+            var vtx = new System.Collections.Generic.List<Vector3>();
+            foreach (float a in new[] { -1f, 1f })
+                foreach (float b in new[] { -phi, phi })
+                {
+                    vtx.Add(new Vector3(0f, a, b));
+                    vtx.Add(new Vector3(a, b, 0f));
+                    vtx.Add(new Vector3(b, 0f, a));
+                }
+            // Грани — тройки вершин, попарно соединённых рёбрами длины 2.
+            var faces = new System.Collections.Generic.List<int[]>();
+            for (int i = 0; i < 12; i++)
+                for (int j = i + 1; j < 12; j++)
+                    for (int k = j + 1; k < 12; k++)
+                        if (Mathf.Abs((vtx[i] - vtx[j]).magnitude - 2f) < 0.01f && Mathf.Abs((vtx[j] - vtx[k]).magnitude - 2f) < 0.01f &&
+                            Mathf.Abs((vtx[i] - vtx[k]).magnitude - 2f) < 0.01f)
+                        {
+                            Vector3 a = vtx[i], b = vtx[j], c = vtx[k];
+                            faces.Add(Vector3.Dot(Vector3.Cross(b - a, c - a), a + b + c) > 0f ? new[] { i, j, k } : new[] { i, k, j });
+                        }
+
+            // Числа: противоположные грани — n и 21−n.
+            var number = new int[faces.Count];
+            int next = 1;
+            Vector3 Center(int f) => (vtx[faces[f][0]] + vtx[faces[f][1]] + vtx[faces[f][2]]) / 3f;
+            for (int f = 0; f < faces.Count; f++)
+            {
+                if (number[f] != 0) continue;
+                number[f] = next;
+                for (int g = 0; g < faces.Count; g++)
+                    if (g != f && (Center(g) + Center(f)).sqrMagnitude < 0.01f) number[g] = 21 - next;
+                next++;
+            }
+
+            // Атлас 5×4 клетки по 64 px: в каждой треугольник грани с цифрой; высота — для карты нормалей.
+            const int cell = 64, cols = 5, rows = 4;
+            Vector2 tA = new Vector2(0.5f, 0.93f), tB = new Vector2(0.05f, 0.1f), tC = new Vector2(0.95f, 0.1f);
+            const int scale = 3;
+            float Bary(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+            {
+                // Расстояние (в долях клетки) от p до ближайшей стороны треугольника; < 0 — снаружи.
+                float D(Vector2 u, Vector2 v) { Vector2 e = v - u; Vector2 n = new Vector2(-e.y, e.x).normalized; return Vector2.Dot(p - u, n); }
+                return Mathf.Min(D(a, b), Mathf.Min(D(b, c), D(c, a))) * (Vector2.Dot(new Vector2(-(b - a).y, (b - a).x), c - a) > 0f ? 1f : -1f);
+            }
+            int size = cell * cols;
+            Color ivory = Hex("efe6cf"), edge = Hex("b8a77f"), ink = Hex("5a1a14");
+            var atlasPx = new Color[size * cell * rows];
+            var atlasH = new float[size * cell * rows];
+            int texW = size, texH = cell * rows;
+            for (int y = 0; y < texH; y++)
+                for (int x = 0; x < texW; x++)
+                {
+                    int cx = x / cell, cy = y / cell, n = cy * cols + cx + 1;
+                    var p = new Vector2((x % cell + 0.5f) / cell, (y % cell + 0.5f) / cell);
+                    float d = Bary(p, tA, tB, tC) * cell;
+                    Color c = ivory * (0.94f + 0.08f * Hash(x / 2, y / 2, 951));
+                    float h = 0.7f;
+                    if (d < 3f) { c = Color.Lerp(edge, c, Mathf.Clamp01(d / 3f)); h = 0.4f + 0.1f * d; } // скруглённая кромка
+                    // Цифры по центру треугольника.
+                    string s = n.ToString();
+                    int w = s.Length * 3 * scale + (s.Length - 1) * scale;
+                    int ox = cell / 2 - w / 2, oy = 18; // низ цифр (px от низа клетки)
+                    int lx = x % cell - ox, ly = y % cell - oy;
+                    for (int ch = 0; ch < s.Length; ch++)
+                    {
+                        int gx = lx - ch * 4 * scale;
+                        if (gx < 0 || gx >= 3 * scale || ly < 0 || ly >= 5 * scale) continue;
+                        if (Digits3x5[s[ch] - '0'][(4 - ly / scale) * 3 + gx / scale] == '1') { c = n == 20 ? Hex("b8860b") : n == 1 ? Hex("8c1c1c") : ink; h = 0.15f; }
+                    }
+                    // Точка под 6 и 9 — чтобы не путать.
+                    if ((n == 6 || n == 9) && ly >= -2 * scale && ly < -scale && lx >= w / 2 - scale / 2 - 1 && lx < w / 2 + scale / 2 + 1) { c = ink; h = 0.15f; }
+                    atlasPx[y * texW + x] = c;
+                    atlasH[y * texW + x] = h;
+                }
+            var mat = MatN("V_DiceD20", TexFromArrays("DiceD20", texW, texH, atlasPx, atlasH, 4f), 0.55f, 1f, null, null, 1f);
+
+            // Меш: у каждой грани свои 3 вершины (плоские нормали), UV — в клетку своего числа.
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var tris = new System.Collections.Generic.List<int>();
+            var faceN = new Vector3[20];
+            var faceUp = new Vector3[20];
+            float rk = radius / Mathf.Sqrt(1f + phi * phi);
+            for (int f = 0; f < faces.Count; f++)
+            {
+                int n = number[f];
+                Vector2 o = new Vector2(((n - 1) % cols) * cell, ((n - 1) / cols) * cell);
+                Vector2 Uv(Vector2 t) => new Vector2((o.x + t.x * cell) / texW, (o.y + t.y * cell) / texH);
+                Vector3 a = vtx[faces[f][0]] * rk, b = vtx[faces[f][1]] * rk, c = vtx[faces[f][2]] * rk;
+                int s0 = verts.Count;
+                // Вершина a — «верх» цифры. Лицевая грань обходится по часовой стрелке (если смотреть снаружи),
+                // в атласе по часовой — верх → правый низ → левый низ, так цифра не зеркалится.
+                verts.Add(a); verts.Add(b); verts.Add(c);
+                Vector3 nrm = Vector3.Cross(b - a, c - a).normalized;
+                uvs.Add(Uv(tA)); uvs.Add(Uv(tC)); uvs.Add(Uv(tB));
+                tris.Add(s0); tris.Add(s0 + 1); tris.Add(s0 + 2);
+                faceN[n - 1] = nrm;
+                faceUp[n - 1] = (a - (a + b + c) / 3f).normalized;
+            }
+            var mesh = new Mesh { name = "Obj_" + id };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            var child = new GameObject("Mesh");
+            child.transform.SetParent(go.transform, false);
+            child.AddComponent<MeshFilter>().sharedMesh = SaveMesh(mesh, "Obj_" + id);
+            child.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var df = go.AddComponent<DieFaces>();
+            df.normals = faceN;
+            df.ups = faceUp;
             return WorldPrefab(go, id);
         }
 

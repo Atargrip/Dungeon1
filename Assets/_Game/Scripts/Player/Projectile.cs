@@ -38,14 +38,24 @@ namespace DungeonJam
             attacker = attackerStats;
             pierceLeft = pierce;
             launched = true;
+            radius *= ArenaWeather.ProjectileRadiusMul; // ясный день — легче попасть
             transform.rotation = Quaternion.LookRotation(dir);
+        }
+
+        /// <summary>Над рельефом арены (слой Ground) снаряд держится на высоте ~1 м: летит по ярусам и лестницам.</summary>
+        private void FollowGround(float step)
+        {
+            Vector3 p = transform.position;
+            if (!Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out var hit, 6f, ArenaLayout.GroundMask, QueryTriggerInteraction.Ignore)) return;
+            p.y = Mathf.MoveTowards(p.y, hit.point.y + 1f, Mathf.Max(step, 0.05f));
+            transform.position = p;
         }
 
         private void Update()
         {
             if (!launched) return;
             float step = speed * Time.deltaTime;
-            int n = Physics.SphereCastNonAlloc(transform.position, radius, dir, Hits, step, ~0, QueryTriggerInteraction.Ignore);
+            int n = Physics.SphereCastNonAlloc(transform.position, radius, dir, Hits, step, ArenaLayout.CombatMask, QueryTriggerInteraction.Ignore);
 
             float best = float.MaxValue;
             int bestIndex = -1;
@@ -82,7 +92,8 @@ namespace DungeonJam
                 }
             }
 
-            transform.position += dir * step;
+            transform.position += dir * step + ArenaWeather.ProjectileDrift * Time.deltaTime; // метель сносит снаряд
+            FollowGround(step);
             life -= Time.deltaTime;
             if (life <= 0f)
             {

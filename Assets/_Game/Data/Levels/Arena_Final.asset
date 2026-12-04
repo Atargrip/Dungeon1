@@ -34,12 +34,13 @@ MonoBehaviour:
   startMaxEnemyCost: 1
   relicPool: []
   style: {fileID: 11400000, guid: 1ad76e476f6ab7e47ae4668ab1ce35ab, type: 2}
-  ambientColor: {r: 0.26, g: 0.26, b: 0.34, a: 1}
-  fogColor: {r: 0.04, g: 0.05, b: 0.09, a: 1}
-  fogStart: 38
-  fogEnd: 90
-  moonColor: {r: 0.6, g: 0.7, b: 1, a: 1}
-  moonIntensity: 0.7
-  torchColor: {r: 0.3, g: 0.85, b: 1, a: 1}
-  torchIntensity: 6.5
-  torchChance: 0.2
+  arenaPrefab: {fileID: 4820837009166969549, guid: c97ce5fb20d7e4d4bbc9637549fdd7ee, type: 3}
+  ambientColor: {r: 0.55, g: 0.6, b: 0.7, a: 1}
+  fogColor: {r: 0.66, g: 0.76, b: 0.88, a: 1}
+  fogStart: 55
+  fogEnd: 150
+  moonColor: {r: 0.92, g: 0.96, b: 1, a: 1}
+  moonIntensity: 1.35
+  torchColor: {r: 1, g: 0.8, b: 0.5, a: 1}
+  torchIntensity: 3
+  torchChance: 0.12

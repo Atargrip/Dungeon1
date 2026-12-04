@@ -35,6 +35,7 @@ MonoBehaviour:
   startMaxEnemyCost: 1
   relicPool: []
   style: {fileID: 0}
+  arenaPrefab: {fileID: 0}
   ambientColor: {r: 0.55, g: 0.52, b: 0.47, a: 1}
   fogColor: {r: 0.62, g: 0.74, b: 0.85, a: 1}
   fogStart: 55

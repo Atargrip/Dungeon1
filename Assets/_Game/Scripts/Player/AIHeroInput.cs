@@ -86,7 +86,9 @@ namespace DungeonJam
             Vector3 to = CombatUtil.Flat(target.transform.position - pos);
             float dist = to.magnitude;
             Vector3 dirTo = dist > 0.01f ? to / dist : self.Facing;
-            aimDir = Quaternion.Euler(0f, aimError, 0f) * dirTo;
+            // Погода: в темноте пещеры дальние цели видны плохо, в дождь сбивается прицел, в ясный день — точнее.
+            float err = aimError * ArenaWeather.AimErrorMul * (dist > ArenaWeather.SightRange ? 2.5f : 1f);
+            aimDir = Quaternion.Euler(0f, err, 0f) * dirTo;
 
             var stats = self.Stats;
             bool melee = stats.AttackStyle == AttackStyle.MeleeArc;
@@ -204,7 +206,7 @@ namespace DungeonJam
         {
             Vector3 a = from + Vector3.up;
             Vector3 b = target.transform.position + Vector3.up;
-            if (Physics.Raycast(a, b - a, out var hit, Vector3.Distance(a, b), ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(a, b - a, out var hit, Vector3.Distance(a, b), ArenaLayout.CombatMask, QueryTriggerInteraction.Ignore))
             {
                 var h = hit.collider.GetComponentInParent<Health>();
                 return h != null; // попали в бойца (любого) — линия огня свободна от стен

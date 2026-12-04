@@ -243,3 +243,73 @@ MonoBehaviour:
     volume: 0.35
     pitchJitter: 0
     cooldown: 0
+  - id: 37
+    clips:
+    - {fileID: 8300000, guid: f9dab511945b49841ba510cf6812969c, type: 3}
+    volume: 0.5
+    pitchJitter: 0
+    cooldown: 0
+  - id: 38
+    clips:
+    - {fileID: 8300000, guid: a86e1b169f4f4d540ba4ecc9f096d229, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+    cooldown: 0
+  - id: 39
+    clips:
+    - {fileID: 8300000, guid: a411d93797049b0488152805bf662993, type: 3}
+    volume: 0.6
+    pitchJitter: 0
+    cooldown: 0
+  - id: 40
+    clips:
+    - {fileID: 8300000, guid: bdbc1dfc99130f1468b08427166d6e45, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+    cooldown: 0
+  - id: 41
+    clips:
+    - {fileID: 8300000, guid: 5ebe1b829f42aa046a39255a50e4fe0c, type: 3}
+    - {fileID: 8300000, guid: 4a66cbd7f7ea39a4b8211db05737b830, type: 3}
+    - {fileID: 8300000, guid: 938b781eb4873bd4596b8a55210a6509, type: 3}
+    volume: 0.35
+    pitchJitter: 0.15
+    cooldown: 0.2
+  - id: 42
+    clips:
+    - {fileID: 8300000, guid: ffa2562364466e9408a58baa30254c46, type: 3}
+    - {fileID: 8300000, guid: 2291748f0d01b094182bf46c6ca23453, type: 3}
+    volume: 0.8
+    pitchJitter: 0.05
+    cooldown: 4
+  - id: 43
+    clips:
+    - {fileID: 8300000, guid: ab76351e0e0b2e3469a6e33883f13831, type: 3}
+    - {fileID: 8300000, guid: 96c33e161228d0843b0fdaa611ea9e1c, type: 3}
+    - {fileID: 8300000, guid: fd6e870872d956c4eb7ff448754a4706, type: 3}
+    volume: 0.18
+    pitchJitter: 0.15
+    cooldown: 0.08
+  - id: 44
+    clips:
+    - {fileID: 8300000, guid: 30aa88d839cfdbd45950ac5581f793ff, type: 3}
+    - {fileID: 8300000, guid: 10fe49fbd68390e4886015a0ceb30d42, type: 3}
+    - {fileID: 8300000, guid: 0883cc093801a1f4cbc5df949544fbc4, type: 3}
+    volume: 0.22
+    pitchJitter: 0.12
+    cooldown: 0.08
+  - id: 45
+    clips:
+    - {fileID: 8300000, guid: 9957f927e2e9c994493f4b9537185956, type: 3}
+    - {fileID: 8300000, guid: dcf71fb9fa20e144884aaeaebe7a7c54, type: 3}
+    volume: 0.3
+    pitchJitter: 0.12
+    cooldown: 0.1
+  - id: 46
+    clips:
+    - {fileID: 8300000, guid: 34104eeac1f1bc54b9a59509b4b016e2, type: 3}
+    - {fileID: 8300000, guid: b8b7f0382a9ee574e800e92e0ba0b7ca, type: 3}
+    - {fileID: 8300000, guid: 7fe0ea76ab3eac54ab85e955472f20b6, type: 3}
+    volume: 0.5
+    pitchJitter: 0.15
+    cooldown: 0.06

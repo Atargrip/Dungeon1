@@ -58,10 +58,36 @@ namespace DungeonJam.EditorTools
             return c;
         }
 
+        /// <summary>Бесшовный (по period клеток) value-шум 0..1 со сглаживанием.</summary>
+        public static float TileNoise(float x, float y, int period, int seed)
+        {
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            int Wrap(int v) => ((v % period) + period) % period;
+            float a = Hash(Wrap(x0), Wrap(y0), seed), b = Hash(Wrap(x0 + 1), Wrap(y0), seed);
+            float c = Hash(Wrap(x0), Wrap(y0 + 1), seed), d = Hash(Wrap(x0 + 1), Wrap(y0 + 1), seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        /// <summary>Бесшовный фрактальный шум для текстуры size×size: cells — число крупных пятен на сторону.</summary>
+        public static float TileFbm(int px, int py, int size, int cells, int octaves, int seed)
+        {
+            float sum = 0f, amp = 0.5f, norm = 0f;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += TileNoise(px * cells / (float)size, py * cells / (float)size, cells, seed + o * 31) * amp;
+                norm += amp;
+                amp *= 0.5f;
+                cells *= 2;
+            }
+            return sum / norm;
+        }
+
         // ------------------------------------------------------------------ текстуры
         public static Texture2D Tex(string name, int size, Func<int, int, Color> pixel)
         {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, false);
             var px = new Color[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
@@ -70,6 +96,66 @@ namespace DungeonJam.EditorTools
                     c.a = 1f;
                     px[y * size + x] = c;
                 }
+            return WriteTex(name, size, px, false);
+        }
+
+        public struct TexPair
+        {
+            public Texture2D albedo, normal;
+        }
+
+        /// <summary>
+        /// Текстура с рельефом: pixel возвращает цвет и высоту (0..1). Из высот строится карта нормалей «{name}_N»
+        /// (бесшовная, пиксели те же, что у цвета) — швы, трещины и камни перестают выглядеть нарисованными на плоскости.
+        /// </summary>
+        public static TexPair TexH(string name, int size, Func<int, int, (Color c, float h)> pixel, float strength = 3f)
+        {
+            var px = new Color[size * size];
+            var hgt = new float[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var (c, h) = pixel(x, y);
+                    c.a = 1f;
+                    px[y * size + x] = c;
+                    hgt[y * size + x] = h;
+                }
+            var nrm = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float l = hgt[y * size + (x - 1 + size) % size], r = hgt[y * size + (x + 1) % size];
+                    float d = hgt[((y - 1 + size) % size) * size + x], u = hgt[((y + 1) % size) * size + x];
+                    var n = new Vector3((l - r) * strength, (d - u) * strength, 1f).normalized;
+                    nrm[y * size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+                }
+            return new TexPair { albedo = WriteTex(name, size, px, false), normal = WriteTex(name + "_N", size, nrm, true) };
+        }
+
+        /// <summary>Цвет + карта нормалей из готовых массивов w×h (атласы; края не заворачиваются).</summary>
+        public static TexPair TexFromArrays(string name, int w, int h, Color[] px, float[] hgt, float strength = 3f)
+        {
+            var nrm = new Color[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float l = hgt[y * w + Mathf.Max(0, x - 1)], r = hgt[y * w + Mathf.Min(w - 1, x + 1)];
+                    float d = hgt[Mathf.Max(0, y - 1) * w + x], u = hgt[Mathf.Min(h - 1, y + 1) * w + x];
+                    var n = new Vector3((l - r) * strength, (d - u) * strength, 1f).normalized;
+                    nrm[y * w + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+                }
+            for (int i = 0; i < px.Length; i++) px[i].a = 1f;
+            return new TexPair { albedo = WriteTex(name, w, h, px, false), normal = WriteTex(name + "_N", w, h, nrm, true) };
+        }
+
+        /// <summary>Текстура с прозрачностью (частицы): w×h, point — пиксельная или сглаженная.</summary>
+        public static Texture2D TexAlpha(string name, int w, int h, Func<int, int, Color> pixel, bool point)
+        {
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = pixel(x, y);
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
             t.SetPixels(px);
             string path = $"{TexDir}/{name}.png";
             File.WriteAllBytes(path, t.EncodeToPNG());
@@ -77,12 +163,65 @@ namespace DungeonJam.EditorTools
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             var imp = (TextureImporter)AssetImporter.GetAtPath(path);
             imp.textureType = TextureImporterType.Default;
+            imp.filterMode = point ? FilterMode.Point : FilterMode.Bilinear;
+            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.mipmapEnabled = !point;
+            imp.wrapMode = TextureWrapMode.Clamp;
+            imp.alphaIsTransparency = true;
+            imp.sRGBTexture = true;
+            imp.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        /// <summary>Прозрачный материал частиц URP (обычное смешивание или сложение), без отсечения граней.</summary>
+        public static Material FxMat(string name, Texture2D tex, bool additive)
+        {
+            string path = $"{MatDir}/{name}.mat";
+            var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != shader) mat.shader = shader;
+            mat.SetTexture("_BaseMap", tex);
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", additive ? 2f : 0f);
+            mat.SetFloat("_Cull", (float)CullMode.Off);
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            mat.SetFloat("_DstBlendAlpha", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_ALPHAMODULATE_ON");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Texture2D WriteTex(string name, int size, Color[] px, bool normalMap) => WriteTex(name, size, size, px, normalMap);
+
+        private static Texture2D WriteTex(string name, int w, int h, Color[] px, bool normalMap)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false, normalMap);
+            t.SetPixels(px);
+            string path = $"{TexDir}/{name}.png";
+            File.WriteAllBytes(path, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
             imp.filterMode = FilterMode.Point;
             imp.textureCompression = TextureImporterCompression.Uncompressed;
             imp.mipmapEnabled = true;
             imp.wrapMode = TextureWrapMode.Repeat;
             imp.anisoLevel = 0;
-            imp.sRGBTexture = true;
+            imp.sRGBTexture = !normalMap;
             imp.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
@@ -124,6 +263,20 @@ namespace DungeonJam.EditorTools
             mat.SetColor("_EmissionColor", emission ?? Color.black);
             mat.SetTexture("_EmissionMap", emissionMap);
             mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            mat.SetTexture("_BumpMap", null);
+            mat.DisableKeyword("_NORMALMAP");
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>Материал с картой нормалей (тайлинг общий с _BaseMap).</summary>
+        public static Material MatN(string name, TexPair tex, float smoothness = 0.1f, float bumpScale = 1f,
+            Color? emission = null, Texture2D emissionMap = null, float tiling = -1f)
+        {
+            var mat = Mat(name, tex.albedo, smoothness, 0f, emission, emissionMap, null, tiling);
+            mat.SetTexture("_BumpMap", tex.normal);
+            mat.SetFloat("_BumpScale", bumpScale);
+            mat.EnableKeyword("_NORMALMAP");
             EditorUtility.SetDirty(mat);
             return mat;
         }
@@ -164,7 +317,9 @@ namespace DungeonJam.EditorTools
 
             /// <param name="fit">Растянуть текстуру на каждую грань целиком (эмблемы, обложки). Материал — с tiling 1.</param>
             /// <param name="uvSeed">Сдвиг узора, чтобы одинаковые коробки не выглядели копиями. -1 — по номеру коробки.</param>
-            public VB Box(Vector3 center, Vector3 size, Material mat, Vector3 euler = default, bool fit = false, int uvSeed = -1)
+            /// <param name="cellSnap">Верх клетки 2×2 м с центром в 0: сдвиг кратен 2 м, так что грань показывает ровно одну
+            /// «плитку» 32×32 px из большой текстуры — рисунок не обрывается посреди клетки.</param>
+            public VB Box(Vector3 center, Vector3 size, Material mat, Vector3 euler = default, bool fit = false, int uvSeed = -1, bool cellSnap = false)
             {
                 if (mat == null) return this;
                 int sub = mats.IndexOf(mat);
@@ -178,7 +333,9 @@ namespace DungeonJam.EditorTools
                 Vector3 h = size * 0.5f;
                 int seed = uvSeed >= 0 ? uvSeed : boxIndex++;
                 // Сдвиг на целое число «пикселей» — узор кирпича/камня не совпадает у соседних коробок.
-                Vector2 shift = fit ? Vector2.zero : new Vector2(Mathf.Floor(Hash(seed, 3, 17) * 16f), Mathf.Floor(Hash(seed, 9, 41) * 16f)) / TexelsPerMeter;
+                // 256 пикселей — с запасом для больших (до 256 px) текстур; для 16 px это тот же сдвиг по модулю.
+                Vector2 shift = fit ? Vector2.zero : new Vector2(Mathf.Floor(Hash(seed, 3, 17) * 256f), Mathf.Floor(Hash(seed, 9, 41) * 256f)) / TexelsPerMeter;
+                if (cellSnap) shift = new Vector2(Mathf.Floor(Hash(seed, 3, 17) * 8f) * 2f + 1f, Mathf.Floor(Hash(seed, 9, 41) * 8f) * 2f + 1f);
 
                 foreach (var f in Faces)
                 {
@@ -223,6 +380,7 @@ namespace DungeonJam.EditorTools
                 mesh.subMeshCount = mats.Count;
                 for (int i = 0; i < tris.Count; i++) mesh.SetTriangles(tris[i], i);
                 mesh.RecalculateBounds();
+                mesh.RecalculateTangents(); // для карт нормалей
                 go.AddComponent<MeshFilter>().sharedMesh = SaveMesh(mesh, assetName);
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterials = mats.ToArray();

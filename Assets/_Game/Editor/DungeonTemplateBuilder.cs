@@ -57,6 +57,7 @@ public static class DungeonTemplateBuilder
         public LevelStyle boardVillage, boardMeadow, boardForest;
         public GameObject table, dice, card;
         public WorldTheme world;
+        public GameObject arenaMeadow, arenaCave, arenaMountain, arenaVillage;
     }
 
     [MenuItem("Tools/Dungeon/Build Template")]
@@ -232,6 +233,12 @@ public static class DungeonTemplateBuilder
         DeleteLegacyTiles();
         CreateWorldPrefabs(p, P, W);
         CreateBoardStyles(p, P, W);
+        // Арены-диорамы: блоки — каждый раз, сами арены — один раз (дальше правятся руками).
+        var arenas = ArenaPrefabBuilder.Build(false);
+        p.arenaMeadow = arenas.meadow;
+        p.arenaCave = arenas.cave;
+        p.arenaMountain = arenas.mountain;
+        p.arenaVillage = arenas.village;
 
         // --- Портал ---
         {
@@ -1112,8 +1119,15 @@ public static class DungeonTemplateBuilder
         var rForest = Level("Region_Forest", "Шепчущий лес", null, 2);
         var aVillage = Level("Arena_Village", "Доска: деревня", p.boardVillage, 0);
         var aMeadow = Level("Arena_Meadow", "Доска: луг", p.boardMeadow, 1);
-        var aForest = Level("Arena_Forest", "Доска: лес", p.boardForest, 2);
-        var aFinal = Level("Arena_Final", "Последняя партия", p.throne, 3);
+        var aForest = Level("Arena_Forest", "Доска: пещера", p.boardForest, 4);
+        var aFinal = Level("Arena_Final", "Последняя партия: горный склон", p.throne, 5);
+        // Арена задаётся один раз — дальше можно сменить её в инспекторе LevelDefinition.
+        // Деревня раньше дралась на луговой арене — переводим на свою, если её не меняли руками.
+        if (aVillage != null && p.arenaVillage != null && aVillage.arenaPrefab == p.arenaMeadow) { aVillage.arenaPrefab = null; }
+        ArenaOnce(aVillage, p.arenaVillage != null ? p.arenaVillage : p.arenaMeadow);
+        ArenaOnce(aMeadow, p.arenaMeadow);
+        ArenaOnce(aForest, p.arenaCave);
+        ArenaOnce(aFinal, p.arenaMountain);
 
         // --- Тренеры: сложность растёт по маршруту ---
         var v = p.villagers;
@@ -1319,6 +1333,13 @@ public static class DungeonTemplateBuilder
         return t;
     }
 
+    private static void ArenaOnce(LevelDefinition l, GameObject arena)
+    {
+        if (l == null || l.arenaPrefab != null || arena == null) return;
+        l.arenaPrefab = arena;
+        Dirty(l);
+    }
+
     private static LevelDefinition Level(string file, string name, LevelStyle style, int preset)
     {
         var l = Asset<LevelDefinition>($"{DataDir}/Levels/{file}.asset", out bool created);
@@ -1464,6 +1485,18 @@ public static class DungeonTemplateBuilder
                 l.moonColor = new Color(0.75f, 0.9f, 0.7f); l.moonIntensity = 0.8f;
                 l.torchColor = new Color(0.6f, 1f, 0.5f); l.torchIntensity = 4.5f; l.torchChance = 0.16f;
                 break;
+            case 4: // Пещера — тёмная, свет кристаллов и ламп
+                l.ambientColor = new Color(0.2f, 0.2f, 0.3f); l.fogColor = new Color(0.05f, 0.05f, 0.09f);
+                l.fogStart = 45f; l.fogEnd = 110f;
+                l.moonColor = new Color(0.55f, 0.6f, 0.9f); l.moonIntensity = 0.45f;
+                l.torchColor = new Color(1f, 0.65f, 0.35f); l.torchIntensity = 3f; l.torchChance = 0.12f;
+                break;
+            case 5: // Горный склон — холодный ясный день
+                l.ambientColor = new Color(0.55f, 0.6f, 0.7f); l.fogColor = new Color(0.66f, 0.76f, 0.88f);
+                l.fogStart = 55f; l.fogEnd = 150f;
+                l.moonColor = new Color(0.92f, 0.96f, 1f); l.moonIntensity = 1.35f;
+                l.torchColor = new Color(1f, 0.8f, 0.5f); l.torchIntensity = 3f; l.torchChance = 0.12f;
+                break;
             default: // Последняя партия — сумерки, бирюзовое пламя
                 l.ambientColor = new Color(0.26f, 0.26f, 0.34f); l.fogColor = new Color(0.04f, 0.05f, 0.09f);
                 l.fogStart = 38f; l.fogEnd = 90f;
@@ -1481,7 +1514,7 @@ public static class DungeonTemplateBuilder
         var files = new (string file, int preset)[]
         {
             ("Region_Village", 0), ("Region_Meadow", 1), ("Region_Forest", 2),
-            ("Arena_Village", 0), ("Arena_Meadow", 1), ("Arena_Forest", 2), ("Arena_Final", 3)
+            ("Arena_Village", 0), ("Arena_Meadow", 1), ("Arena_Forest", 4), ("Arena_Final", 5)
         };
         foreach (var (file, preset) in files)
         {
@@ -1633,7 +1666,8 @@ public static class DungeonTemplateBuilder
 
         var gmGo = new GameObject("GameManager");
         var gm = gmGo.AddComponent<GameManager>();
-        gmGo.AddComponent<BattleManager>();
+        // BattleManager уже добавлен через [RequireComponent] у GameManager — второй сбивал состояния меню боя.
+        if (gmGo.GetComponent<BattleManager>() == null) gmGo.AddComponent<BattleManager>();
         gm.theme = data.theme;
         gm.classes = data.classes;
         gm.starterCards = data.starters;

@@ -63,6 +63,13 @@ namespace DungeonJam
 
         private void Awake()
         {
+            // Лишний экземпляр (старые сцены) с пустой очередью сбрасывал экран прокачки в мир — убираем.
+            // Оставляем первый компонент: его же находит GameManager через GetComponent.
+            if (GetComponents<BattleManager>()[0] != this)
+            {
+                Destroy(this);
+                return;
+            }
             Instance = this;
             gm = GetComponent<GameManager>();
         }
@@ -190,28 +197,52 @@ namespace DungeonJam
             Arena = ArenaBuilder.Build(Trainer.arena, gm.theme, Trainer.name.GetHashCode() ^ Time.frameCount, arenaSize);
             if (Trainer.arena != null) gm.ApplyAtmosphere(Trainer.arena);
             gm.SetFocus(Arena.center);
+            if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.SetBattleBounds(Arena.cameraBounds);
             gm.Players.Clear();
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.Snap();
-            if (ui != null) yield return ui.FadeTo(Color.black, 0f, 0.35f);
-
-            // Бросок кубиков.
             gm.SetState(GameState.BattleIntro);
-            PlayerRoll = UnityEngine.Random.Range(1, 21);
-            EnemyRoll = UnityEngine.Random.Range(1, 21);
-            PlayerMods = DiceTable.Resolve(diceTable, PlayerRoll);
-            EnemyMods = DiceTable.Resolve(diceTable, EnemyRoll);
+            var rig = IsoCameraRig.Instance;
+            // Облёт диорамы: камера кружит над доской, на экране — имя соперника.
+            if (rig != null)
+            {
+                var ab = Arena.cameraBounds ?? new Bounds(Arena.center, Vector3.one * 30f);
+                float radius = Mathf.Max(ab.extents.x, ab.extents.z);
+                var fly = StartCoroutine(rig.Flyover(Arena.center, radius, 3.2f));
+                if (ui != null) yield return ui.FadeTo(Color.black, 0f, 0.35f);
+                string who = string.IsNullOrEmpty(Trainer.title) ? Trainer.displayName : $"{Trainer.title} {Trainer.displayName}";
+                ShowBanner($"{who}\nвызывает на бой", 2.6f);
+                yield return fly;
+            }
+            else if (ui != null) yield return ui.FadeTo(Color.black, 0f, 0.35f);
+
+            // Бросок кубиков: честная физика, число — грань, легшая вверх.
             ShowBanner("Бросок костей!", 1.2f);
             Vector3 c = Arena.center;
             Vector3 toCam = new Vector3(-1f, 0f, -1f).normalized;
             Vector3 side = new Vector3(1f, 0f, -1f).normalized;
+            if (rig != null) rig.SetFocusOverride(c, 0.55f);
             bool playerDone = false, enemyDone = false;
-            StartCoroutine(DiceRoll.Roll(c + toCam * 2.5f - side * 2f, side, PlayerRoll, new Color(0.4f, 0.8f, 1f), _ => playerDone = true));
-            StartCoroutine(DiceRoll.Roll(c - toCam * 2.5f + side * 2f, -side, EnemyRoll, Trainer.color, _ => enemyDone = true));
+            StartCoroutine(DiceRoll.Roll(c + toCam * 1.5f - side * 1.8f, side, UnityEngine.Random.Range(1, 21), new Color(0.4f, 0.8f, 1f),
+                n => { PlayerRoll = n; playerDone = true; }));
+            StartCoroutine(DiceRoll.Roll(c - toCam * 1.5f + side * 1.8f, -side, UnityEngine.Random.Range(1, 21), Trainer.color,
+                n => { EnemyRoll = n; enemyDone = true; }));
             while (!playerDone || !enemyDone) yield return null;
+            PlayerMods = DiceTable.Resolve(diceTable, PlayerRoll);
+            EnemyMods = DiceTable.Resolve(diceTable, EnemyRoll);
             BattleModifiers.Set(Team.Player, PlayerMods);
             BattleModifiers.Set(Team.Enemy, EnemyMods);
             ShowBanner($"Вы: {PlayerRoll} — {PlayerMods.label}\n{Trainer.displayName}: {EnemyRoll} — {EnemyMods.label}", 2.6f);
             Changed?.Invoke();
+            yield return new WaitForSecondsRealtime(2.4f);
+            if (rig != null) rig.SetFocusOverride(null);
+
+            // Погода арены и её влияние на бой.
+            string weather = ArenaWeather.Description;
+            if (!string.IsNullOrEmpty(weather))
+            {
+                ShowBanner(weather, 2f);
+                yield return new WaitForSecondsRealtime(1.8f);
+            }
             yield return new WaitForSecondsRealtime(2.4f);
 
             // Призыв карт.
@@ -287,11 +318,30 @@ namespace DungeonJam
         private void UpdateBattle()
         {
             if (battleOver) return;
+            RescueFallen();
             bool playerAlive = false;
             foreach (var p in gm.Players) if (p != null && !p.IsDowned) { playerAlive = true; break; }
             int enemies = CombatUtil.CountAlive(Team.Enemy);
             if (enemies == 0) StartCoroutine(EndRoutine(true));
             else if (!playerAlive) StartCoroutine(EndRoutine(false));
+        }
+
+        /// <summary>Страховка диорамы: герой, упавший со стола/в щель между блоками, возвращается на точку своей стороны.</summary>
+        private void RescueFallen()
+        {
+            if (Arena == null || float.IsNegativeInfinity(Arena.killY)) return;
+            for (int side = 0; side < 2; side++)
+            {
+                var list = side == 0 ? gm.Players : EnemyHeroes;
+                var spawns = side == 0 ? Arena.playerSpawns : Arena.enemySpawns;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var p = list[i];
+                    if (p == null || spawns.Count == 0 || p.transform.position.y > Arena.killY) continue;
+                    p.Teleport(spawns[i % spawns.Count] + Vector3.up * 0.1f);
+                    VFX.Ring(p.transform.position, 1.6f, new Color(1f, 1f, 1f) * 2f, 0.4f);
+                }
+            }
         }
 
         public void OnHeroDown(PlayerController p)
@@ -379,11 +429,13 @@ namespace DungeonJam
             if (ui != null) yield return ui.FadeTo(Color.black, 1f, 0.3f);
             Arena?.Destroy();
             Arena = null;
+            if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.SetBattleBounds(null);
             BattleModifiers.Reset();
             gm.Players.Clear();
             gm.SetHeroActive(true, heroReturnPos);
             gm.ClearFocus();
             gm.RefreshRegionAtmosphere(true);
+            if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.SetFocusOverride(null);
             if (IsoCameraRig.Instance != null) IsoCameraRig.Instance.Snap();
             gm.SetState(GameState.Overworld);
             gm.Save();

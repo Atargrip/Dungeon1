@@ -153,6 +153,18 @@ namespace DungeonJam.EditorTools
             Music(SoundId.MusicExplore, 0.5f, _ => MusicExplore());
             Music(SoundId.MusicBoss, 0.6f, _ => MusicBoss());
             Music(SoundId.Ambient, 0.35f, _ => Ambient());
+
+            // Погода арен: зацикленные фоны и короткие звуки окружения.
+            Music(SoundId.AmbMeadow, 0.5f, _ => AmbMeadow());
+            Music(SoundId.AmbCave, 0.55f, _ => AmbCave());
+            Music(SoundId.AmbWind, 0.6f, _ => AmbWind());
+            Music(SoundId.AmbRain, 0.55f, _ => AmbRain());
+            Add(SoundId.Drip, 0.35f, 0.15f, 0.2f, v => Drip(v), v => Drip(v), v => Drip(v));
+            Add(SoundId.Thunder, 0.8f, 0.05f, 4f, v => Thunder(v), v => Thunder(v));
+            Add(SoundId.Footstep, 0.18f, 0.15f, 0.08f, v => Footstep(v), v => Footstep(v), v => Footstep(v));
+            Add(SoundId.FootSnow, 0.22f, 0.12f, 0.08f, v => FootSnow(v), v => FootSnow(v), v => FootSnow(v));
+            Add(SoundId.Splash, 0.3f, 0.12f, 0.1f, v => Splash(v), v => Splash(v));
+            Add(SoundId.DiceHit, 0.5f, 0.15f, 0.06f, v => DiceHit(v), v => DiceHit(v), v => DiceHit(v));
             return list;
         }
 
@@ -685,6 +697,156 @@ namespace DungeonJam.EditorTools
                 ToneW(b, at, 0.25f, f, Wave.Sine, 0.1f, 0.001f, 0.06f, -0.6f);
             }
             Reverb(b, 0.5f, 0.86f, true);
+            return b;
+        }
+
+        // =====================================================================
+        // Погода арен
+        // =====================================================================
+        /// <summary>Шумовая подложка длиной len, бесшовная: фильтр с заворотом, модуляции — целым числом периодов.</summary>
+        private static float[] Bed(float len, int seed, Pass pass, Func<float, float> cutoff, float q, float amp)
+        {
+            var b = Buf(len);
+            var r = new System.Random(seed);
+            for (int i = 0; i < b.Length; i++) b[i] = Rand(r) * amp;
+            Filter(b, pass, cutoff, q, true);
+            return b;
+        }
+
+        private static float[] AmbMeadow()
+        {
+            const float len = 20f;
+            float w = 2f * Mathf.PI / len;
+            var b = Bed(len, 301, Pass.Band, t => 380f + 120f * Mathf.Sin(w * 2f * t), 0.6f, 0.35f); // лёгкий ветерок
+            for (int i = 0; i < b.Length; i++) b[i] *= 0.6f + 0.4f * Mathf.Sin(w * 3f * (i / (float)SR));
+            var r = new System.Random(302);
+            // Птицы: короткие трели с переливом.
+            for (int k = 0; k < 14; k++)
+            {
+                float at = 0.5f + (float)r.NextDouble() * (len - 3f);
+                float f = 2600f + (float)r.NextDouble() * 1800f;
+                int notes = 2 + r.Next(5);
+                for (int n = 0; n < notes; n++)
+                {
+                    float nf = f * (1f + (float)(r.NextDouble() - 0.5) * 0.25f);
+                    ToneW(b, at + n * 0.09f, 0.08f, nf, Wave.Sine, 0.12f, 0.005f, 0.04f, (float)(r.NextDouble() - 0.3) * 0.5f);
+                }
+            }
+            // Кузнечики: пачки высоких щелчков.
+            for (int k = 0; k < 8; k++)
+            {
+                float at = (float)r.NextDouble() * (len - 2f);
+                for (int n = 0; n < 18; n++) Noise(b, at + n * 0.035f, 0.012f, 0.06f, 0.001f, 0.006f, Pass.High, _ => 6500f, 1f, r);
+            }
+            Reverb(b, 0.25f, 0.7f, true);
+            return b;
+        }
+
+        private static float[] AmbCave()
+        {
+            const float len = 24f;
+            float w = 2f * Mathf.PI / len;
+            var b = Bed(len, 311, Pass.Low, t => 140f + 40f * Mathf.Sin(w * 2f * t), 0.7f, 0.9f); // гул
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)SR;
+                b[i] += Mathf.Sin(2f * Mathf.PI * 41f * t) * 0.12f * (0.6f + 0.4f * Mathf.Sin(w * 3f * t));
+            }
+            var r = new System.Random(312);
+            for (int k = 0; k < 9; k++)
+            {
+                float at = (float)r.NextDouble() * (len - 2f);
+                ToneW(b, at, 0.07f, 900f + (float)r.NextDouble() * 700f, Wave.Sine, 0.22f, 0.001f, 0.03f, 0.8f);
+            }
+            Reverb(b, 0.65f, 0.92f, true);
+            return b;
+        }
+
+        private static float[] AmbWind()
+        {
+            const float len = 20f;
+            float w = 2f * Mathf.PI / len;
+            var b = Bed(len, 321, Pass.Band, t => 520f + 260f * Mathf.Sin(w * 3f * t) + 120f * Mathf.Sin(w * 7f * t + 1f), 0.35f, 0.8f);
+            var howl = Bed(len, 322, Pass.Band, t => 650f + 180f * Mathf.Sin(w * 2f * t + 2f), 0.08f, 0.5f); // завывание
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = i / (float)SR;
+                b[i] = b[i] * (0.55f + 0.45f * Mathf.Sin(w * 2f * t)) + howl[i] * (0.4f + 0.6f * Mathf.Max(0f, Mathf.Sin(w * 3f * t + 0.5f)));
+            }
+            var rumble = Bed(len, 323, Pass.Low, _ => 120f, 0.7f, 0.6f);
+            Mix(b, rumble, 0f, 0.5f);
+            Reverb(b, 0.3f, 0.75f, true);
+            return b;
+        }
+
+        private static float[] AmbRain()
+        {
+            const float len = 16f;
+            var b = Bed(len, 331, Pass.High, _ => 1800f, 0.7f, 0.6f);
+            var body = Bed(len, 332, Pass.Low, _ => 900f, 0.7f, 0.5f);
+            Mix(b, body, 0f, 0.7f);
+            var r = new System.Random(333);
+            for (int k = 0; k < 260; k++)
+                Noise(b, (float)r.NextDouble() * (len - 0.05f), 0.02f, 0.15f + (float)r.NextDouble() * 0.2f, 0.001f, 0.008f, Pass.Band,
+                    _ => 2500f + (float)r.NextDouble() * 3000f, 1.2f, r);
+            Reverb(b, 0.2f, 0.6f, true);
+            return b;
+        }
+
+        private static float[] Drip(int v)
+        {
+            var b = Buf(1.2f);
+            ToneW(b, 0f, 0.08f, 1000f + v * 260f, Wave.Sine, 0.6f, 0.001f, 0.035f, 0.9f);
+            Reverb(b, 0.6f, 0.9f, false);
+            return b;
+        }
+
+        private static float[] Thunder(int v)
+        {
+            var b = Buf(4f);
+            var r = new System.Random(340 + v);
+            Noise(b, 0f, 0.25f, 0.9f, 0.005f, 0.15f, Pass.Low, _ => 1800f, 0.7f, r);
+            Noise(b, 0.05f, 3.8f, 1f, 0.2f, 1.2f, Pass.Low, t => Mathf.Lerp(420f, 90f, Mathf.Clamp01(t / 3f)), 0.8f, r);
+            for (int k = 0; k < 6; k++) Noise(b, 0.3f + (float)r.NextDouble() * 1.8f, 0.5f, 0.5f, 0.05f, 0.3f, Pass.Low, _ => 200f, 0.8f, r);
+            Reverb(b, 0.4f, 0.9f, false);
+            return b;
+        }
+
+        private static float[] Footstep(int v)
+        {
+            var b = Buf(0.15f);
+            var r = new System.Random(350 + v);
+            Noise(b, 0f, 0.1f, 1f, 0.002f, 0.025f, Pass.Low, _ => 500f + v * 120f, 0.8f, r);
+            Noise(b, 0f, 0.05f, 0.3f, 0.001f, 0.01f, Pass.Band, _ => 2400f, 1f, r);
+            return b;
+        }
+
+        private static float[] FootSnow(int v)
+        {
+            var b = Buf(0.22f);
+            var r = new System.Random(360 + v);
+            for (int k = 0; k < 14; k++)
+                Noise(b, k * 0.011f + (float)r.NextDouble() * 0.006f, 0.02f, 0.6f, 0.001f, 0.008f, Pass.Band, _ => 1800f + (float)r.NextDouble() * 1600f, 1.4f, r);
+            Noise(b, 0f, 0.15f, 0.5f, 0.005f, 0.05f, Pass.Low, _ => 400f, 0.8f, r);
+            return b;
+        }
+
+        private static float[] Splash(int v)
+        {
+            var b = Buf(0.5f);
+            var r = new System.Random(370 + v);
+            Noise(b, 0f, 0.4f, 1f, 0.004f, 0.12f, Pass.Band, t => Mathf.Lerp(2200f, 900f, t / 0.4f), 0.9f, r);
+            for (int k = 0; k < 5; k++) ToneW(b, 0.02f + (float)r.NextDouble() * 0.2f, 0.05f, 1200f + (float)r.NextDouble() * 900f, Wave.Sine, 0.15f, 0.001f, 0.02f, 0.6f);
+            return b;
+        }
+
+        private static float[] DiceHit(int v)
+        {
+            var b = Buf(0.25f);
+            var r = new System.Random(380 + v);
+            Noise(b, 0f, 0.06f, 0.8f, 0.0005f, 0.012f, Pass.Band, _ => 1800f + v * 500f, 1.5f, r);
+            ToneW(b, 0f, 0.12f, 900f + v * 230f, Wave.Tri, 0.35f, 0.0005f, 0.03f);
+            ToneW(b, 0f, 0.12f, 1530f + v * 310f, Wave.Sine, 0.2f, 0.0005f, 0.02f);
             return b;
         }
 

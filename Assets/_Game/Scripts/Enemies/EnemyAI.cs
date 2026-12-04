@@ -276,7 +276,7 @@ namespace DungeonJam
 
         private void Retarget()
         {
-            float range = aggro ? definition.aggroRange * 2.5f : definition.aggroRange;
+            float range = (aggro ? definition.aggroRange * 2.5f : definition.aggroRange) * ArenaWeather.AggroMul;
             var p = CombatUtil.NearestHostile(transform.position, team, range);
             if (p != null)
             {
@@ -383,7 +383,7 @@ namespace DungeonJam
         {
             Vector3 from = transform.position + Vector3.up;
             Vector3 to = p.transform.position + Vector3.up;
-            if (Physics.Raycast(from, to - from, out var hit, Vector3.Distance(from, to), ~0, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(from, to - from, out var hit, Vector3.Distance(from, to), ArenaLayout.CombatMask, QueryTriggerInteraction.Ignore))
                 return hit.collider.transform.IsChildOf(p.transform);
             return true;
         }
