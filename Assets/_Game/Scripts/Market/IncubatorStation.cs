@@ -61,10 +61,11 @@ namespace DungeonJam
             if (label != null)
             {
                 label.gameObject.SetActive(near || ready > 0);
-                label.text = ready > 0 ? "Инкубатор\n<size=45><color=#7CFC7C>яйцо готово!</color> [E]</size>" : "Инкубатор\n<size=45>[E] открыть</size>";
+                label.text = ready > 0 ? "Инкубатор\n<size=45><color=#7CFC7C>яйцо готово!</color></size>" : "Инкубатор";
             }
             if (!near || TrainerNPC.Busy || TalkNPC.Busy || (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive)) return;
             if (StoryDirector.Instance != null && StoryDirector.Instance.IntroRunning) return;
+            InteractPrompt.Show(label != null ? label.transform.position + Vector3.up * 0.6f : transform.position + Vector3.up * 3f, "открыть");
             if (gm.HeroInput != null && gm.HeroInput.InteractPressed) Open(gm);
         }
 

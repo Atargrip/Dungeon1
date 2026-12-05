@@ -72,7 +72,9 @@ namespace DungeonJam
             Quaternion want = dist < 5f && dist > 0.1f ? Quaternion.LookRotation(to) : homeRot;
             transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * Time.deltaTime);
 
-            if (dist <= TrainerNPC.TalkRadius && gm.HeroInput != null && gm.HeroInput.InteractPressed)
+            if (dist > TrainerNPC.TalkRadius) return;
+            InteractPrompt.Show(transform.position + Vector3.up * 3.1f, "говорить");
+            if (gm.HeroInput != null && gm.HeroInput.InteractPressed)
                 StartCoroutine(Talk());
         }
 

@@ -15,7 +15,8 @@ namespace DungeonJam
         private static readonly HashSet<string> Seen = new HashSet<string>();
 
         private GameObject panel;
-        private Text header, body, footer;
+        private Text header, footer;
+        private PromptText body;
         private Image accent;
         private Coroutine tutorialRoutine;
         private readonly Queue<string> queue = new Queue<string>();
@@ -52,32 +53,11 @@ namespace DungeonJam
             HUD.Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(9f, 0f), new Vector2(4f, 110f), new Vector2(0f, 0.5f));
             header = HUD.Txt("Header", bg.rectTransform, "", 17, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.35f));
             HUD.Stretch(header.rectTransform, 22f, 10f, 14f, 100f);
-            body = HUD.Txt("Body", bg.rectTransform, "", 25, TextAnchor.UpperLeft, Color.white);
-            HUD.Stretch(body.rectTransform, 22f, 36f, 14f, 26f);
+            body = PromptText.Create(bg.rectTransform, 25, Color.white, TextAnchor.UpperLeft);
+            HUD.Place(body.Rect, new Vector2(0f, 1f), new Vector2(22f, -36f), new Vector2(10f, 10f), new Vector2(0f, 1f));
             footer = HUD.Txt("Footer", bg.rectTransform, "", 17, TextAnchor.LowerLeft, new Color(0.82f, 0.8f, 0.85f));
             HUD.Stretch(footer.rectTransform, 22f, 100f, 14f, 8f);
             panel.SetActive(false);
-        }
-
-        // ---------------- Кнопки под устройство ----------------
-        /// <summary>Подпись кнопки: клавиатура, геймпад или обе — смотря кто играет.</summary>
-        public static string Keys(string keyboard, string gamepad)
-        {
-            var gm = GameManager.Instance;
-            bool kb = false, pad = false;
-            if (gm != null)
-            {
-                foreach (var p in gm.Players)
-                {
-                    if (p == null || p.Input == null) continue;
-                    if (p.Input is AnyInput any) { if (any.UsingGamepad) pad = true; else kb = true; }
-                    else if (p.Input is GamepadInput) pad = true;
-                    else kb = true;
-                }
-            }
-            if (!kb && !pad) kb = true;
-            if (kb && pad) return $"{keyboard}  |  {gamepad}";
-            return kb ? keyboard : gamepad;
         }
 
         private static string K(string s) => $"<color=#FFD24D>{s}</color>";
@@ -116,10 +96,10 @@ namespace DungeonJam
             };
             System.Func<string>[] text =
             {
-                () => $"{K(Keys("WASD", "Левый стик"))} — движение по доске",
-                () => $"{K(Keys("Мышь", "Правый стик"))} — прицел\n{K(Keys("ЛКМ", "RT / X"))} — атака",
-                () => $"{K(Keys("ПКМ / Q", "RB / Y"))} — умение карты",
-                () => $"{K(Keys("Пробел / Shift", "A / LT"))} — рывок\nВо время рывка вы неуязвимы"
+                () => "{move} движение по доске",
+                () => "{aim} прицел\n{attack} атака",
+                () => "{ability} умение карты",
+                () => "{dodge} рывок\nВо время рывка вы неуязвимы"
             };
 
             for (int step = 0; step < done.Length; step++)
@@ -135,11 +115,11 @@ namespace DungeonJam
                         if (hero.Combat != null && hero.Combat.AbilityReady < 0.98f) ability = true;
                         if (hero.IsDashing) dashed = true;
                         if (hero.Input != null && hero.Input.AttackHeld) attackHeld += Time.deltaTime;
-                        body.text = text[step]();
+                        body.Set(text[step]());
                     }
                     yield return null;
                 }
-                body.text = $"<color=#7CFC7C>{StripColor(text[step]())}</color>";
+                body.Set("<color=#7CFC7C>Готово!</color>");
                 accent.color = new Color(0.45f, 1f, 0.5f);
                 AudioManager.Play(SoundId.TutorialTick);
                 yield return new WaitForSeconds(0.7f);
@@ -151,14 +131,11 @@ namespace DungeonJam
             tutorialRoutine = null;
         }
 
-        private static string StripColor(string s) =>
-            System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
-
         private void Show(string head, string text, string foot, Color color)
         {
             panel.SetActive(true);
             header.text = head;
-            body.text = text;
+            body.Set(text);
             footer.text = foot;
             accent.color = color;
         }
@@ -202,17 +179,17 @@ namespace DungeonJam
             if (gm.State == GameState.Overworld)
             {
                 if (!gm.IntroDone) return;
-                ShowOnce("goal", $"Гуляйте по деревне. Игроки с {K("!")} сами вызовут вас на партию,\nк остальным подойдите и нажмите {K(Keys("E", "B"))}.");
+                ShowOnce("goal", $"Гуляйте по деревне. Игроки с {K("!")} сами вызовут вас на партию,\nк остальным подойдите и нажмите {{interact}}.");
                 foreach (var c in gm.Deck)
                     if (c.unspent > 0)
                     {
-                        ShowOnce("points", $"У карты есть очки прокачки! {K(Keys("Tab", "Y"))} — колода, там их можно вложить.");
+                        ShowOnce("points", $"У карты есть очки прокачки! {{deck}} колода, там их можно вложить.");
                         break;
                     }
                 if (VillageShop.Current == null)
                     foreach (var shop in FindObjectsByType<VillageShop>(FindObjectsSortMode.None))
                         if (gm.Hero != null && (gm.Hero.transform.position - shop.transform.position).sqrMagnitude < 49f)
-                            ShowOnce("shop", $"Лавка: зелья и новые карты героев. {K(Keys("E", "B"))} — торговать.");
+                            ShowOnce("shop", "Лавка: зелья и новые карты героев. {interact} торговать.");
                 return;
             }
             // В бою.
@@ -222,7 +199,7 @@ namespace DungeonJam
                 for (int i = 0; i < Inventory.SlotCount; i++)
                     if (!p.Inventory.Slots[i].IsEmpty)
                     {
-                        ShowOnce("item", $"{K(Keys("1–4", "крестовина"))} — сразу применить предмет из сумки:\nкаждому слоту своя кнопка.");
+                        ShowOnce("item", "{item} сразу применить предмет из сумки:\nкаждому слоту своя кнопка.");
                         return;
                     }
             }

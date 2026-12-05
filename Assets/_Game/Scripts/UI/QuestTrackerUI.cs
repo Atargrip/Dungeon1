@@ -41,8 +41,11 @@ namespace DungeonJam
             sr.sizeDelta = new Vector2(5f, 0f);
             sr.anchoredPosition = Vector2.zero;
 
-            caption = HUD.Txt("Caption", panel, "ЗАДАНИЕ  <size=17><color=#D2CABA>J / Select — журнал</color></size>", 16, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.95f));
+            caption = HUD.Txt("Caption", panel, "ЗАДАНИЕ", 16, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.95f));
             HUD.Stretch(caption.rectTransform, 22f, 12f, 16f, 0f);
+            var journalKey = PromptText.Create(panel, 16, new Color(0.82f, 0.79f, 0.73f), TextAnchor.UpperRight);
+            HUD.Place(journalKey.Rect, new Vector2(1f, 1f), new Vector2(-16f, -8f), new Vector2(10f, 10f), new Vector2(1f, 1f));
+            journalKey.Set("{journal} журнал");
             title = HUD.Txt("Title", panel, "", 26, TextAnchor.UpperLeft, Gold);
             HUD.Stretch(title.rectTransform, 22f, 32f, 16f, 0f);
             objective = HUD.Txt("Objective", panel, "", 21, TextAnchor.UpperLeft, Parchment);

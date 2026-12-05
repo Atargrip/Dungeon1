@@ -19,7 +19,7 @@ namespace DungeonJam
 
         private void Start()
         {
-            hint = WorldText.Create(transform, new Vector3(0f, 1.9f, 0f), "Сундук\n<size=45>[E] открыть</size>", new Color(1f, 0.85f, 0.4f), 0.55f);
+            hint = WorldText.Create(transform, new Vector3(0f, 1.9f, 0f), "Сундук", new Color(1f, 0.85f, 0.4f), 0.55f);
             hint.gameObject.SetActive(false);
             var gm = GameManager.Instance;
             if (gm != null && gm.OpenedChests.Contains(id)) SetOpened(true);
@@ -55,6 +55,7 @@ namespace DungeonJam
                         && Mathf.Abs(gm.Hero.transform.position.y - transform.position.y) < 2f;
             if (hint != null && hint.gameObject.activeSelf != near) hint.gameObject.SetActive(near);
             if (!near || TrainerNPC.Busy || (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive)) return;
+            InteractPrompt.Show(transform.position + Vector3.up * 2.4f, "открыть");
             if (gm.HeroInput != null && gm.HeroInput.InteractPressed) Open(gm);
         }
 

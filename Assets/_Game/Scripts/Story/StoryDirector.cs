@@ -95,6 +95,7 @@ namespace DungeonJam
                     break;
                 case GameState.Transition:
                 case GameState.Cutscene:
+                case GameState.Pause:
                     break;
                 default:
                     AudioManager.PlayMusic(SoundId.MusicExplore);

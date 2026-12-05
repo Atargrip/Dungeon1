@@ -34,7 +34,7 @@ namespace DungeonJam
         {
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(duration);
-            Time.timeScale = 1f;
+            if (Time.timeScale > 0f) Time.timeScale = 1f; // 0 — пауза, её не сбрасываем
         }
 
         public static void Shake(float amplitude, float duration)

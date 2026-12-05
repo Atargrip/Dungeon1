@@ -31,7 +31,7 @@ namespace DungeonJam
         private GameManager gm;
         private BattleManager battle;
         private Transform root;
-        private Text goldText, goldDeltaText, regionText, hintText, messageText, bannerText, mobsText;
+        private Text goldText, goldDeltaText, regionText, messageText, bannerText, mobsText;
         private RectTransform goldCoin;
         private Image regionStripImg;
         private float goldPunch, goldDeltaTimer, messageTimer;
@@ -43,8 +43,8 @@ namespace DungeonJam
         // Сумка зелий.
         private RectTransform bagRect;
         private readonly Image[] slotBg = new Image[Inventory.SlotCount];
-        private readonly Image[] keyArrow = new Image[Inventory.SlotCount];
-        private readonly Text[] keyText = new Text[Inventory.SlotCount];
+        private readonly RectTransform[] keyPlate = new RectTransform[Inventory.SlotCount];
+        private int bagGlyphPad = -1;
         private CanvasGroup bagGroup;
         private Text bagCenter;
         private readonly Image[] slotIcon = new Image[Inventory.SlotCount];
@@ -63,7 +63,8 @@ namespace DungeonJam
         private RectTransform setupDeckRow, setupFoeRow, deckGrid, rewardRow, shopList;
         private Text setupPet, petName, petLevel;
         private RectTransform petPanel, petHpFill, petXpFill;
-        private Text setupTitle, setupControllers, setupFoeInfo, levelTitle, levelInfo, deckInfo, shopHint, shopGold;
+        private Text setupTitle, setupControllers, setupFoeInfo, levelTitle, shopHint;
+        private PromptText levelInfo, deckInfo, shopGold, hintPrompt;
         private readonly List<CardView> setupCards = new List<CardView>();
         private readonly List<CardView> setupFoes = new List<CardView>();
         private readonly List<CardView> deckCards = new List<CardView>();
@@ -75,7 +76,7 @@ namespace DungeonJam
         private readonly FrameKind[] levelOptKind = { (FrameKind)(-1), (FrameKind)(-1), (FrameKind)(-1) };
         private readonly FrameKind[] shopRowKind = new FrameKind[64];
         private readonly FrameKind[] slotKind = new FrameKind[Inventory.SlotCount];
-        private Text setupHint, rewardHint;
+        private PromptText setupHint, rewardHint;
         private readonly List<Image> shopRows = new List<Image>();
         private readonly List<Text> shopRowText = new List<Text>();
         private TrainerDefinition setupBuiltFor;
@@ -148,8 +149,8 @@ namespace DungeonJam
             Place(mobsText.rectTransform, new Vector2(1f, 1f), new Vector2(-28f, -300f), new Vector2(500f, 30f), new Vector2(1f, 1f));
 
             // Подсказки управления — снизу справа.
-            hintText = Txt("Hint", root, "", 21, TextAnchor.LowerRight, new Color(0.95f, 0.92f, 0.85f, 1f));
-            Place(hintText.rectTransform, new Vector2(1f, 0f), new Vector2(-24f, 18f), new Vector2(900f, 60f), new Vector2(1f, 0f));
+            hintPrompt = PromptText.Create(root, 24, new Color(0.95f, 0.92f, 0.85f, 1f), TextAnchor.LowerRight);
+            Place(hintPrompt.Rect, new Vector2(1f, 0f), new Vector2(-24f, 18f), new Vector2(10f, 10f), new Vector2(1f, 0f));
 
             BuildBag();
             BuildPetPanel();
@@ -188,7 +189,6 @@ namespace DungeonJam
             bagGroup = bagRect.gameObject.AddComponent<CanvasGroup>();
             bagCenter = Txt("Center", bagRect, "СУМКА", 15, TextAnchor.MiddleCenter, Parchment);
             Place(bagCenter.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(76f, 60f));
-            var arrow = DpadArrow();
             for (int i = 0; i < Inventory.SlotCount; i++)
             {
                 var dir = BagDirs[i];
@@ -203,28 +203,16 @@ namespace DungeonJam
                 slotCount[i] = Txt("Count", s.rectTransform, "", 15, TextAnchor.LowerRight, Color.white);
                 Stretch(slotCount[i].rectTransform, 2f, 1f, 4f, 1f);
 
-                // Плашка кнопки — на внешнем краю слота.
-                var plate = Img("KeyPlate", s.rectTransform, new Color(0.08f, 0.05f, 0.03f, 0.95f)).rectTransform;
+                // Плашка кнопки — на внешнем краю слота; иконку ставит UpdateBag по устройству.
+                var plate = NewRect("KeyPlate", s.rectTransform);
                 plate.anchorMin = plate.anchorMax = new Vector2(0.5f, 0.5f) + dir * 0.5f;
-                plate.sizeDelta = new Vector2(24f, 24f);
-                plate.anchoredPosition = dir * 6f;
-                keyArrow[i] = Img("Arrow", plate, UIStyle.KeyColor);
-                keyArrow[i].sprite = arrow;
-                keyArrow[i].rectTransform.sizeDelta = new Vector2(18f, 18f);
-                keyArrow[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, -90f * i);
-                keyArrow[i].enabled = false;
-                keyText[i] = Txt("Key", plate, (i + 1).ToString(), 15, TextAnchor.MiddleCenter, UIStyle.KeyColor);
-                Stretch(keyText[i].rectTransform, 0f, 0f, 0f, 0f);
+                plate.sizeDelta = new Vector2(30f, 30f);
+                plate.anchoredPosition = dir * 8f;
+                keyPlate[i] = plate;
             }
         }
 
         private static readonly Vector2[] BagDirs = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
-
-        private static Sprite DpadArrow() => WorldMapUI.Pix(
-            "...#...",
-            "..###..",
-            ".#####.",
-            "#######");
 
         /// <summary>Питомец в бою: имя, уровень, здоровье (над сумкой слева внизу).</summary>
         private void BuildPetPanel()
@@ -282,29 +270,36 @@ namespace DungeonJam
         }
 
         /// <summary>Плашка подсказок в рамке (снизу по центру); размер подстраивается под текст в SetPlate.</summary>
-        private static Text HintPlate(Transform parent, string text, float y, int size = 22)
+        private static PromptText HintPlate(Transform parent, string text, float y, int size = 22)
         {
             var plate = UIStyle.Panel("HintPlate", parent, FrameKind.Plain, 2f).rectTransform;
             Place(plate, new Vector2(0.5f, 0f), new Vector2(0f, y), new Vector2(600f, 56f), new Vector2(0.5f, 0f));
-            var t = Txt("Text", plate, "", size, TextAnchor.MiddleCenter, new Color(0.88f, 0.86f, 0.8f));
-            Stretch(t.rectTransform, 28f, 6f, 28f, 6f);
-            SetPlate(t, text);
-            return t;
+            return PlatePrompt(plate, text, size);
         }
 
-        private static void SetPlate(Text t, string text)
+        /// <summary>Подсказка с иконками внутри рамки: рамка растёт по содержимому.</summary>
+        public static PromptText PlatePrompt(RectTransform plate, string text, int size = 22)
         {
-            if (t.text == text) return;
-            t.text = text;
-            var plate = (RectTransform)t.transform.parent;
-            t.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float w = Mathf.Min(1800f, t.preferredWidth + 60f);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            plate.sizeDelta = new Vector2(w, Mathf.Max(56f, t.preferredHeight + 24f));
-            plate.gameObject.SetActive(!string.IsNullOrEmpty(text));
+            var v = plate.gameObject.AddComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(28, 28, 12, 12);
+            v.childAlignment = TextAnchor.MiddleCenter;
+            v.childControlWidth = v.childControlHeight = true;
+            v.childForceExpandWidth = v.childForceExpandHeight = false;
+            var fit = plate.gameObject.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var p = PromptText.Create(plate, size, new Color(0.92f, 0.9f, 0.84f));
+            DestroyImmediate(p.GetComponent<ContentSizeFitter>());
+            SetPlate(p, text);
+            return p;
         }
 
-        private static string Keys(string a, string b) => $"{UIStyle.Key(a)} / {UIStyle.Key(b)}";
+        private static void SetPlate(PromptText p, string text)
+        {
+            p.Set(text);
+            var plate = p.transform.parent.gameObject;
+            bool on = !string.IsNullOrEmpty(text);
+            if (plate.activeSelf != on) plate.SetActive(on);
+        }
 
         private void BuildSetupPanel()
         {
@@ -322,7 +317,7 @@ namespace DungeonJam
             Place(setupControllers.rectTransform, new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(1700f, 80f));
             setupPet = Txt("Pet", t, "", 26, TextAnchor.MiddleCenter, Color.white);
             Place(setupPet.rectTransform, new Vector2(0.5f, 0.155f), Vector2.zero, new Vector2(1700f, 40f));
-            setupHint = HintPlate(t, $"{Keys("←", "→")} карта    {Keys("Enter", "A")} взять / убрать    {Keys("Tab", "Y")} бросить кости и начать", 40f);
+            setupHint = HintPlate(t, "{lr} карта    {confirm} взять / убрать    {pet} питомец    {roll} бросить кости и начать", 40f);
         }
 
         private void BuildLevelPanel()
@@ -359,7 +354,7 @@ namespace DungeonJam
             rewardPanel = Overlay("CardReward", BattleManager.DefaultRewardTitle, out rewardTitle);
             rewardRow = NewRect("Row", rewardPanel.transform);
             Place(rewardRow, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
-            rewardHint = HintPlate(rewardPanel.transform, $"{Keys("←", "→")} выбор     {Keys("Enter", "A")} — забрать карту", 40f);
+            rewardHint = HintPlate(rewardPanel.transform, "{lr} выбор     {confirm} забрать карту", 40f);
         }
 
         private void BuildDeckPanel()
@@ -579,6 +574,7 @@ namespace DungeonJam
                         && !(gm.InAttic && (st == GameState.Cutscene || st == GameState.Overworld || st == GameState.Transition));
             if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
             if (!show) return;
+            InteractPrompt.Draw((RectTransform)root, gm);
 
             // Золото.
             goldPunch = Mathf.MoveTowards(goldPunch, 0f, dt * 4f);
@@ -636,9 +632,9 @@ namespace DungeonJam
         private void UpdateHint(GameState st, bool inBattle)
         {
             string h = "";
-            if (st == GameState.Overworld) h = "WASD / стик — идти  ·  E / B — говорить  ·  Tab / Y — колода  ·  J / Select — задания";
-            else if (st == GameState.Playing && inBattle) h = "ЛКМ / RT — атака  ·  ПКМ, Q / RB — умение  ·  Пробел / A — рывок";
-            hintText.text = h;
+            if (st == GameState.Overworld) h = "{move} идти   {interact} говорить   {deck} колода   {journal} задания   {pause} меню";
+            else if (st == GameState.Playing && inBattle) h = "{attack} атака   {ability} умение   {dodge} рывок   {item} сумка";
+            hintPrompt.Set(h);
         }
 
         private void UpdateBag(bool inBattle)
@@ -651,6 +647,17 @@ namespace DungeonJam
             bagGroup.alpha = inBattle ? 1f : 0.6f;
             bagCenter.text = inBattle ? "СУМКА" : "СУМКА\n<size=17><color=#D2CABA>в бою</color></size>";
             bool pad = input != null && input.UsingGamepad;
+            if (bagGlyphPad != (pad ? 1 : 0))
+            {
+                bagGlyphPad = pad ? 1 : 0;
+                for (int i = 0; i < Inventory.SlotCount; i++)
+                {
+                    for (int c = keyPlate[i].childCount - 1; c >= 0; c--) Destroy(keyPlate[i].GetChild(c).gameObject);
+                    var g = InputGlyphs.Glyph(keyPlate[i], pad ? new[] { "dpad-u", "dpad-r", "dpad-d", "dpad-l" }[i] : (i + 1).ToString(), 30f);
+                    g.anchorMin = g.anchorMax = g.pivot = new Vector2(0.5f, 0.5f);
+                    g.anchoredPosition = Vector2.zero;
+                }
+            }
             for (int i = 0; i < Inventory.SlotCount; i++)
             {
                 var s = gm.Bag[i];
@@ -660,7 +667,6 @@ namespace DungeonJam
                 slotIcon[i].color = s.IsEmpty ? Color.clear : s.item.color;
                 slotLabel[i].text = s.IsEmpty ? "" : s.item.shortName;
                 slotCount[i].text = s.IsEmpty || s.count <= 1 ? "" : "x" + s.count;
-                if (keyArrow[i].enabled != pad) { keyArrow[i].enabled = pad; keyText[i].enabled = !pad; }
             }
         }
 
@@ -776,7 +782,7 @@ namespace DungeonJam
                     ? $"<color=#{ColorUtility.ToHtmlStringRGB(RarityInfo.Color(pet.Def.rarity))}>{pet.Name}</color> · ур. {pet.level}" +
                       $"  <size=20><color=#D8D2C4>{pet.Def.traitText}</color></size>"
                     : "<color=#D2CABA>без питомца</color>";
-                setupPet.text = $"Питомец: {petLabel}   <size=20><color=#D2CABA>(LB / F — сменить)</color></size>";
+                setupPet.text = $"Питомец: {petLabel}";
             }
         }
 
@@ -812,7 +818,7 @@ namespace DungeonJam
             }
             int more = battle.LevelUpQueue.Count - 1;
             SetPlate(levelInfo, $"Очков: {card.unspent}" + (more > 0 ? $"  ·  ещё карт с очками: {more}" : "") +
-                                $"      {Keys("↑", "↓")} выбор    {Keys("Enter", "A")} вложить    {UIStyle.Key("1–3")} сразу");
+                                "      {ud} выбор    {confirm} вложить    {pick} сразу");
         }
 
         // ---------------- Награда босса ----------------
@@ -867,8 +873,8 @@ namespace DungeonJam
             }
             for (int i = 0; i < deckCards.Count; i++) FillStatic(deckCards[i], gm.Deck[i], null, false, i == gm.DeckCursor);
             var cur = gm.DeckCursor < gm.Deck.Count ? gm.Deck[gm.DeckCursor] : null;
-            string spendKeys = cur != null && cur.unspent > 0 ? $"{Keys("Enter", "A")} вложить очки    " : "";
-            SetPlate(deckInfo, $"Карт: {gm.Deck.Count}     {Keys("←", "→")} листать    {spendKeys}{Keys("Tab", "Esc")} закрыть\n" +
+            string spendKeys = cur != null && cur.unspent > 0 ? "{confirm} вложить очки    " : "";
+            SetPlate(deckInfo, $"Карт: {gm.Deck.Count}     {{lr}} листать    {spendKeys}{{deck}} закрыть\n" +
                             "<size=20><color=#D2CABA>Опыт получают только карты, участвовавшие в партии. Новые карты — у торговца и от боссов регионов.</color></size>" +
                             PetsLine());
         }
@@ -926,7 +932,7 @@ namespace DungeonJam
                                       $"<size=21><color=#D8D2C4>{o.Description}</color></size>\n{price}";
             }
             shopHint.text = shop.Hint;
-            SetPlate(shopGold, $"Золото: <color=#FFD966>{gm.Gold}</color>      {Keys("↑", "↓")} выбор    {Keys("Enter", "A")} купить    {Keys("Esc", "B")} уйти");
+            SetPlate(shopGold, $"Золото: <color=#FFD966>{gm.Gold}</color>      {{ud}} выбор    {{confirm}} купить    {{back}} уйти");
         }
 
         // ---------------- События ----------------

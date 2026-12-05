@@ -123,10 +123,11 @@ namespace DungeonJam
             if (label != null)
             {
                 label.gameObject.SetActive(near);
-                label.text = "Аукцион яиц\n<size=45>[E] участвовать</size>";
+                label.text = "Аукцион яиц";
             }
             if (!near || TrainerNPC.Busy || TalkNPC.Busy || (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive)) return;
             if (StoryDirector.Instance != null && StoryDirector.Instance.IntroRunning) return;
+            InteractPrompt.Show(label != null ? label.transform.position + Vector3.up * 0.6f : transform.position + Vector3.up * 3f, "участвовать");
             if (gm.HeroInput != null && gm.HeroInput.InteractPressed) StartCoroutine(Open(gm));
         }
 

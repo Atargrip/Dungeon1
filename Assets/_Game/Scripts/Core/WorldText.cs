@@ -49,7 +49,8 @@ namespace DungeonJam
     // Текст в мире (подписи магазина, сундуков, цифры урона).
     public static class WorldText
     {
-        public static TextMesh Create(Transform parent, Vector3 localPos, string text, Color color, float size = 1f)
+        /// <param name="outline">Чёрная обводка со всех сторон (цифры урона) вместо одной тени.</param>
+        public static TextMesh Create(Transform parent, Vector3 localPos, string text, Color color, float size = 1f, bool outline = false)
         {
             var go = new GameObject("Label");
             if (parent != null) go.transform.SetParent(parent, false);
@@ -67,19 +68,25 @@ namespace DungeonJam
             mr.sortingOrder = 1;
             go.AddComponent<Billboard>();
 
-            // Тёмная тень под текстом: без неё подписи теряются на траве.
-            var sh = new GameObject("Shadow");
-            sh.transform.SetParent(go.transform, false);
-            var stm = sh.AddComponent<TextMesh>();
-            stm.font = tm.font;
-            stm.fontSize = tm.fontSize;
-            stm.anchor = tm.anchor;
-            stm.alignment = tm.alignment;
-            stm.color = new Color(0f, 0f, 0f, 0.85f);
-            var smr = sh.GetComponent<MeshRenderer>();
-            smr.sharedMaterial = tm.font.material;
-            smr.sortingOrder = 0;
-            go.AddComponent<TextShadow>().Init(tm, stm);
+            // Тёмная тень (или обводка) под текстом: без неё подписи теряются на траве.
+            var offsets = outline ? TextShadow.Outline : TextShadow.Drop;
+            var copies = new TextMesh[offsets.Length];
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                var sh = new GameObject("Shadow");
+                sh.transform.SetParent(go.transform, false);
+                var stm = sh.AddComponent<TextMesh>();
+                stm.font = tm.font;
+                stm.fontSize = tm.fontSize;
+                stm.anchor = tm.anchor;
+                stm.alignment = tm.alignment;
+                stm.color = new Color(0f, 0f, 0f, 0.85f);
+                var smr = sh.GetComponent<MeshRenderer>();
+                smr.sharedMaterial = tm.font.material;
+                smr.sortingOrder = 0;
+                copies[i] = stm;
+            }
+            go.AddComponent<TextShadow>().Init(tm, copies, offsets);
             return tm;
         }
     }
@@ -87,26 +94,47 @@ namespace DungeonJam
     // Держит тень в такт с текстом (текст подписи меняют на лету). Цветовые теги убираем — тень чёрная.
     public class TextShadow : MonoBehaviour
     {
+        public static readonly Vector2[] Drop = { new Vector2(1f, -1f) };
+        public static readonly Vector2[] Outline =
+        {
+            new Vector2(1.7f, 0f), new Vector2(-1.7f, 0f), new Vector2(0f, 1.7f), new Vector2(0f, -1.7f),
+            new Vector2(1.2f, 1.2f), new Vector2(-1.2f, 1.2f), new Vector2(1.2f, -1.2f), new Vector2(-1.2f, -1.2f),
+        };
         private static readonly System.Text.RegularExpressions.Regex ColorTag =
             new System.Text.RegularExpressions.Regex("</?color[^>]*>");
-        private TextMesh src, dst;
+        private TextMesh src;
+        private MeshRenderer srcRenderer;
+        private TextMesh[] dst;
+        private Vector2[] offsets;
         private string last;
 
-        public void Init(TextMesh source, TextMesh shadow) { src = source; dst = shadow; Sync(); }
+        public void Init(TextMesh source, TextMesh[] shadows, Vector2[] offs)
+        {
+            src = source;
+            srcRenderer = source.GetComponent<MeshRenderer>();
+            dst = shadows;
+            offsets = offs;
+            Sync();
+        }
 
         private void LateUpdate() => Sync();
 
         private void Sync()
         {
             if (src == null || dst == null) return;
-            dst.characterSize = src.characterSize;
-            dst.gameObject.SetActive(src.gameObject.activeInHierarchy && src.GetComponent<MeshRenderer>().enabled);
-            dst.transform.localPosition = new Vector3(1f, -1f, 0f) * src.characterSize * 0.9f; // ~1 пиксель шрифта
-            float a = src.color.a * 0.85f;
-            if (!Mathf.Approximately(dst.color.a, a)) dst.color = new Color(0f, 0f, 0f, a);
-            if (last == src.text) return;
-            last = src.text;
-            dst.text = last == null ? null : ColorTag.Replace(last, "");
+            bool on = src.gameObject.activeInHierarchy && srcRenderer.enabled;
+            bool changed = last != src.text;
+            if (changed) last = src.text;
+            float a = src.color.a * (dst.Length > 1 ? 1f : 0.85f); // обводка — сплошная
+            for (int i = 0; i < dst.Length; i++)
+            {
+                var d = dst[i];
+                d.characterSize = src.characterSize;
+                if (d.gameObject.activeSelf != on) d.gameObject.SetActive(on);
+                d.transform.localPosition = (Vector3)offsets[i] * src.characterSize * 0.9f; // ~1 пиксель шрифта
+                if (!Mathf.Approximately(d.color.a, a)) d.color = new Color(0f, 0f, 0f, a);
+                if (changed) d.text = last == null ? null : ColorTag.Replace(last, "");
+            }
         }
     }
 
@@ -117,7 +145,7 @@ namespace DungeonJam
 
         public static void Spawn(Vector3 pos, string text, Color color, float size = 1f)
         {
-            var tm = WorldText.Create(null, pos + Random.insideUnitSphere * 0.3f, text, color, size);
+            var tm = WorldText.Create(null, pos + Random.insideUnitSphere * 0.3f, text, color, size, outline: true);
             tm.gameObject.name = "FloatingText";
             tm.gameObject.AddComponent<FloatingText>();
         }

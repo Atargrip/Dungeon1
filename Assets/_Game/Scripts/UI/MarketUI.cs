@@ -12,9 +12,10 @@ namespace DungeonJam
         private static readonly Color Dim = new Color(0.6f, 0.58f, 0.52f);
 
         private RectTransform auctionPanel, incubatorPanel, timerFill;
-        private Text aTitle, aLot, aPrice, aLeader, aCall, aLog, aHint, aKeys, aBots;
+        private Text aTitle, aLot, aPrice, aLeader, aCall, aLog, aHint, aBots;
+        private PromptText aKeys, iKeys;
         private Image eggIcon, eggTop, timerImg;
-        private Text iTitle, iHint, iKeys;
+        private Text iTitle, iHint;
         private readonly Image[] iRow = new Image[EggInfo.IncubatorSlots];
         private readonly Text[] iRowText = new Text[EggInfo.IncubatorSlots];
         private readonly Image[] iRowBar = new Image[EggInfo.IncubatorSlots];
@@ -45,6 +46,13 @@ namespace DungeonJam
             top.sizeDelta = new Vector2(0f, 4f);
             top.anchoredPosition = Vector2.zero;
             p.gameObject.SetActive(false);
+            return p;
+        }
+
+        private static PromptText Keys(RectTransform parent, Vector2 pos)
+        {
+            var p = PromptText.Create(parent, 21, Dim, TextAnchor.UpperLeft);
+            HUD.Place(p.Rect, new Vector2(0f, 1f), pos, new Vector2(10f, 10f), new Vector2(0f, 1f));
             return p;
         }
 
@@ -81,7 +89,7 @@ namespace DungeonJam
             aBots = T("Bots", auctionPanel, 19, TextAnchor.UpperLeft, Dim, new Vector2(30f, -356f), new Vector2(420f, 40f));
             aLog = T("Log", auctionPanel, 21, TextAnchor.UpperLeft, Parchment, new Vector2(30f, -400f), new Vector2(580f, 220f));
             aHint = T("Hint", auctionPanel, 21, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.5f), new Vector2(30f, -626f), new Vector2(580f, 54f));
-            aKeys = T("Keys", auctionPanel, 19, TextAnchor.UpperLeft, Dim, new Vector2(30f, -686f), new Vector2(580f, 60f));
+            aKeys = Keys(auctionPanel, new Vector2(30f, -680f));
         }
 
         private void BuildIncubator(Transform root)
@@ -103,7 +111,7 @@ namespace DungeonJam
                 r.offsetMin = r.offsetMax = Vector2.zero;
             }
             iHint = T("Hint", incubatorPanel, 21, TextAnchor.UpperLeft, new Color(1f, 0.75f, 0.5f), new Vector2(30f, -448f), new Vector2(580f, 50f));
-            iKeys = T("Keys", incubatorPanel, 19, TextAnchor.UpperLeft, Dim, new Vector2(30f, -500f), new Vector2(580f, 50f));
+            iKeys = Keys(incubatorPanel, new Vector2(30f, -496f));
         }
 
         private void Update()
@@ -143,9 +151,9 @@ namespace DungeonJam
             aHint.text = a.State == AuctionHouse.Phase.Sold
                 ? (a.PlayerWon ? "<color=#7CFC7C>Яйцо твоё!</color> " : "") + a.Hint
                 : a.Hint;
-            aKeys.text = bidding
-                ? $"Твоё золото: <color=#FFD966>{gm.Gold}</color>\nEnter / A — ставка {a.NextBid(1)}  ·  Tab / Y — {a.NextBid(3)}  ·  Esc / B — уйти"
-                : a.State == AuctionHouse.Phase.Intro ? "Аукционист представляет лот..." : "";
+            aKeys.Set(bidding
+                ? $"Твоё золото: <color=#FFD966>{gm.Gold}</color>\n{{confirm}} ставка {a.NextBid(1)}   {{deck}} {a.NextBid(3)}   {{back}} уйти"
+                : a.State == AuctionHouse.Phase.Intro ? "Аукционист представляет лот..." : "");
         }
 
         private void UpdateIncubator(GameManager gm, IncubatorStation inc)
@@ -171,7 +179,7 @@ namespace DungeonJam
                 iRowBar[i].color = e.Ready ? new Color(0.45f, 0.9f, 0.4f) : Gold;
             }
             iHint.text = inc.Hint;
-            iKeys.text = $"Твоё золото: <color=#FFD966>{gm.Gold}</color>\n↑/↓ — гнездо  ·  Enter / A — вылупить или ускорить  ·  Esc / B — закрыть";
+            iKeys.Set($"Твоё золото: <color=#FFD966>{gm.Gold}</color>\n{{ud}} гнездо   {{confirm}} вылупить / ускорить   {{back}} закрыть");
         }
     }
 }

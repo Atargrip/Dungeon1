@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace DungeonJam
@@ -22,29 +21,26 @@ namespace DungeonJam
         private static readonly Color DiceBlue = Hex(0x7FA8D6);
 
         private const float Left = 140f, ItemH = 64f, SelectShift = 18f;
-        private float spacing = 74f;
+        private const float Spacing = 74f;
 
         private class Item
         {
             public RectTransform rt;
-            public Text label, value;
-            public Image[] bar;
+            public Text label;
             public Action confirm;
-            public Action<int> horizontal;
-            public Func<string> valueText;
-            public Func<float> barValue;
             public bool enabled = true;
             public float sel, slide, alpha;
         }
 
-        private enum Panel { Main, Settings, ConfirmNew }
+        private enum Panel { Main, ConfirmNew }
 
         private GameManager gm;
         private Canvas canvas;
         private CanvasGroup all, titleGroup;
         private RectTransform listRoot, cursor;
         private Image cursorOuter, cursorInner, vignette;
-        private Text hint, header;
+        private Text header;
+        private PromptText hint;
         private readonly List<Item> items = new List<Item>();
         private int index;
         private Panel panel;
@@ -57,11 +53,7 @@ namespace DungeonJam
         {
             gm = GameManager.Instance;
             if (gm == null || gm.AtticStart != GameManager.AtticStartMode.Menu) { gone = true; gameObject.SetActive(false); return; }
-            if (FindFirstObjectByType<EventSystem>() == null)
-            {
-                var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-                es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
-            }
+            SettingsScreen.EnsureEventSystem();
             Build();
             ShowPanel(Panel.Main, false);
             StartCoroutine(Intro());
@@ -127,8 +119,8 @@ namespace DungeonJam
             HUD.Stretch(cursorInner.rectTransform, 8f, 8f, 8f, 8f);
             cursorInner.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-            hint = HUD.Txt("Hint", root, "", 24, TextAnchor.LowerLeft, Dusty);
-            HUD.Place(hint.rectTransform, new Vector2(0f, 0f), new Vector2(Left, 60f), new Vector2(900f, 40f), new Vector2(0f, 0f));
+            hint = PromptText.Create(root, 26, Parchment, TextAnchor.LowerLeft);
+            HUD.Place(hint.Rect, new Vector2(0f, 0f), new Vector2(Left, 60f), new Vector2(10f, 10f), new Vector2(0f, 0f));
         }
 
         private static Sprite GradientSprite()
@@ -149,7 +141,6 @@ namespace DungeonJam
         private void ShowPanel(Panel p, bool animate)
         {
             panel = p;
-            spacing = p == Panel.Settings ? 62f : 74f;
             foreach (var it in items) if (it.rt != null) Destroy(it.rt.gameObject);
             items.Clear();
             switch (p)
@@ -160,20 +151,9 @@ namespace DungeonJam
                     var cont = AddItem("Продолжить", Continue);
                     cont.enabled = hasSave;
                     AddItem("Новая игра", NewGame);
-                    AddItem("Настройки", () => Switch(Panel.Settings));
+                    AddItem("Настройки", OpenSettings);
                     AddItem("Выйти", Quit);
                     index = hasSave ? 0 : 1;
-                    break;
-                case Panel.Settings:
-                    header.text = "Настройки";
-                    AddSlider("Общая громкость", () => GameSettings.Master, v => GameSettings.Master = v);
-                    AddSlider("Музыка", () => GameSettings.Music, v => GameSettings.Music = v);
-                    AddSlider("Звуки", () => GameSettings.Sfx, v => { GameSettings.Sfx = v; AudioManager.Play(SoundId.Coin, 0.6f); });
-                    AddOption("Полный экран", () => GameSettings.Fullscreen ? "вкл" : "выкл", _ => GameSettings.SetFullscreen(!GameSettings.Fullscreen));
-                    AddOption("Разрешение", () => { var r = GameSettings.CurrentResolution; return $"{r.x} × {r.y}"; }, CycleResolution);
-                    AddOption("Тряска экрана", () => GameSettings.ScreenShake ? "вкл" : "выкл", _ => GameSettings.SetShake(!GameSettings.ScreenShake));
-                    AddItem("Назад", Back);
-                    index = 0;
                     break;
                 case Panel.ConfirmNew:
                     header.text = "Начать заново? Сохранение будет стёрто.";
@@ -190,10 +170,10 @@ namespace DungeonJam
                 items[i].sel = i == index ? 1f : 0f;
             }
             if (animate) StartCoroutine(SlideIn());
-            UpdateHint();
+            hint.Set(p == Panel.Main ? "{confirm} выбрать" : "{confirm} выбрать      {back} назад");
         }
 
-        private float ItemY(int i) => -i * spacing;
+        private static float ItemY(int i) => -i * Spacing;
 
         private Item AddItem(string text, Action confirm)
         {
@@ -211,80 +191,25 @@ namespace DungeonJam
             {
                 if (busy || !it.enabled) return;
                 Select(items.IndexOf(it));
-                if (it.horizontal != null) it.horizontal(right ? -1 : 1);
-                else it.confirm?.Invoke();
+                it.confirm?.Invoke();
             };
             items.Add(it);
             return it;
         }
 
-        private void AddSlider(string text, Func<float> get, Action<float> set)
-        {
-            var it = AddItem(text, null);
-            it.label.rectTransform.offsetMax = new Vector2(-420f, 0f);
-            it.barValue = get;
-            it.bar = new Image[10];
-            for (int i = 0; i < it.bar.Length; i++)
-            {
-                var seg = HUD.Img("Seg" + i, it.rt, Parchment);
-                HUD.Place(seg.rectTransform, new Vector2(0f, 0.5f), new Vector2(380f + i * 26f, 0f), new Vector2(18f, 26f), new Vector2(0f, 0.5f));
-                it.bar[i] = seg;
-            }
-            it.horizontal = d =>
-            {
-                set(Mathf.Round(Mathf.Clamp01(get() + d * 0.1f) * 10f) / 10f);
-                AudioManager.Play(SoundId.UiMove);
-            };
-            it.confirm = () => it.horizontal(1);
-        }
-
-        private void AddOption(string text, Func<string> value, Action<int> change)
-        {
-            var it = AddItem(text, null);
-            it.label.rectTransform.offsetMax = new Vector2(-420f, 0f);
-            it.valueText = value;
-            it.value = HUD.Txt("Value", it.rt, value(), 40, TextAnchor.MiddleLeft, Parchment);
-            HUD.Place(it.value.rectTransform, new Vector2(0f, 0.5f), new Vector2(380f, 0f), new Vector2(380f, ItemH), new Vector2(0f, 0.5f));
-            it.horizontal = d => { change(d); AudioManager.Play(SoundId.UiMove); };
-            it.confirm = () => it.horizontal(1);
-        }
-
-        private static void CycleResolution(int d)
-        {
-            var list = GameSettings.Resolutions();
-            var cur = GameSettings.CurrentResolution;
-            int i = Array.IndexOf(list, cur);
-            if (i < 0) i = list.Length - 1;
-            i = (i + d + list.Length) % list.Length;
-            GameSettings.SetResolution(list[i]);
-        }
-
-        private void UpdateHint()
-        {
-            bool pad = gm.HeroInput != null && gm.HeroInput.UsingGamepad;
-            string ok = pad ? "A" : "Enter", back = pad ? "B" : "Esc";
-            hint.text = panel == Panel.Settings
-                ? $"{ok} — изменить      ← → — настроить      {back} — назад"
-                : panel == Panel.Main ? $"{ok} — выбрать" : $"{ok} — выбрать      {back} — назад";
-        }
-
         // ---------------- Ввод ----------------
-        private bool lastPad;
 
         private void Update()
         {
             if (gone || gm == null) return;
             float dt = Time.unscaledDeltaTime;
             var inp = gm.HeroInput;
-            if (inp != null && inp.UsingGamepad != lastPad) { lastPad = inp.UsingGamepad; UpdateHint(); }
 
-            if (!busy && inp != null && gm.State == GameState.Menu)
+            if (!busy && !SettingsScreen.Busy && inp != null && gm.State == GameState.Menu)
             {
                 int v = inp.MenuVertical;
                 if (v != 0) Move(v);
-                int h = inp.MenuHorizontal;
                 var cur = index >= 0 && index < items.Count ? items[index] : null;
-                if (h != 0 && cur != null && cur.horizontal != null) cur.horizontal(h);
                 if (inp.ConfirmPressed && cur != null && cur.enabled) cur.confirm?.Invoke();
                 else if (inp.BackPressed && panel != Panel.Main) Back();
             }
@@ -324,21 +249,6 @@ namespace DungeonJam
                 Color c = !it.enabled ? new Color(Dusty.r, Dusty.g, Dusty.b, 0.7f) : Color.Lerp(Parchment, SunGold, s);
                 c.a *= it.alpha;
                 it.label.color = c;
-                if (it.value != null)
-                {
-                    it.value.text = i == index ? $"<  {it.valueText()}  >" : it.valueText();
-                    it.value.color = c;
-                }
-                if (it.bar != null)
-                {
-                    float v = it.barValue();
-                    for (int k = 0; k < it.bar.Length; k++)
-                    {
-                        bool on = k < Mathf.RoundToInt(v * 10f);
-                        Color bc = on ? c : new Color(c.r, c.g, c.b, c.a * 0.22f);
-                        it.bar[k].color = bc;
-                    }
-                }
             }
             // Курсор-кость: плывёт к выбранному пункту и крутится.
             if (index >= 0 && index < items.Count)
@@ -417,7 +327,6 @@ namespace DungeonJam
         {
             busy = true;
             yield return SlideOut(0.03f, 0.22f);
-            if (panel == Panel.Settings) GameSettings.Save();
             ShowPanel(p, true);
         }
 
@@ -429,6 +338,13 @@ namespace DungeonJam
         }
 
         // ---------------- Действия ----------------
+        private void OpenSettings()
+        {
+            if (busy) return;
+            all.alpha = 0f;
+            SettingsScreen.Open(() => all.alpha = 1f);
+        }
+
         private void Continue() => Leave(() => gm.ContinueFromMenu());
 
         private void NewGame()
@@ -459,7 +375,7 @@ namespace DungeonJam
                 float k = Mathf.Clamp01(t);
                 titleGroup.alpha = 1f - k;
                 header.color = new Color(Dusty.r, Dusty.g, Dusty.b, 1f - k);
-                hint.color = new Color(Dusty.r, Dusty.g, Dusty.b, 1f - k);
+                hint.Alpha = 1f - k;
                 vignette.color = new Color(v0.r, v0.g, v0.b, v0.a * (1f - k));
                 yield return null;
             }

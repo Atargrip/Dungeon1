@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace DungeonJam
 {
-    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition, Journal, Auction, Incubator, Map, Menu }
+    public enum GameState { Overworld, BattleSetup, BattleIntro, Playing, BattleEnd, LevelUp, CardReward, Shop, Deck, Cutscene, Transition, Journal, Auction, Incubator, Map, Menu, Pause }
 
     // Центр игры: мир (деревня, луг, лес), ГГ, колода карт, сумка зелий, золото, побеждённые NPC, сохранение.
     // Бой целиком ведёт BattleManager на этом же объекте; State == Playing означает «идёт бой на доске».

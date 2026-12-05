@@ -40,7 +40,7 @@ namespace DungeonJam
         private readonly List<Icon> bigPool = new List<Icon>();
         private readonly List<Text> bigRegionLabels = new List<Text>();
         private readonly List<Text> questRows = new List<Text>();
-        private Text questHeader, footer;
+        private Text questHeader;
         private readonly List<QuestDefinition> quests = new List<QuestDefinition>();
         private int questCursor;
         private bool bigWasOpen;
@@ -166,8 +166,9 @@ namespace DungeonJam
             miniTarget = MakeIcon(miniRoot, sRing, 30f);
             miniTarget.img.color = new Color(1f, 0.35f, 0.2f);
 
-            var hint = HUD.Txt("Hint", miniRoot, "<color=#FFD966>M / R3</color> — карта", 15, TextAnchor.UpperCenter, new Color(0.95f, 0.9f, 0.8f, 0.85f));
-            HUD.Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -4f), new Vector2(300f, 26f), new Vector2(0.5f, 1f));
+            var hint = PromptText.Create(miniRoot, 17, new Color(0.95f, 0.9f, 0.8f), TextAnchor.UpperCenter);
+            HUD.Place(hint.Rect, new Vector2(0.5f, 0f), new Vector2(0f, -6f), new Vector2(10f, 10f), new Vector2(0.5f, 1f));
+            hint.Set("{map} карта");
         }
 
         private RectTransform MakeMapLayers(RectTransform rotor, float ppm)
@@ -279,8 +280,9 @@ namespace DungeonJam
                 HUD.Place(lt.rectTransform, new Vector2(0f, 1f), pos + new Vector2(36f, 2f), new Vector2(250f, 48f), new Vector2(0f, 1f));
             }
 
-            footer = HUD.Txt("Foot", side, "↑/↓ — какое задание вести  ·  M / R3 / B — закрыть", 16, TextAnchor.LowerCenter, new Color(0.7f, 0.66f, 0.58f));
-            HUD.Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(580f, 30f), new Vector2(0.5f, 0f));
+            var footer = PromptText.Create(side, 18, new Color(0.78f, 0.74f, 0.66f), TextAnchor.LowerCenter);
+            HUD.Place(footer.Rect, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(10f, 10f), new Vector2(0.5f, 0f));
+            footer.Set("{ud} какое задание вести   {map} закрыть");
 
             bigRoot.gameObject.SetActive(false);
         }
@@ -820,7 +822,7 @@ namespace DungeonJam
             return Sprite.Create(tex, new Rect(0, 0, tw, th), new Vector2(0.5f, 0.5f), s);
         }
 
-        private static Sprite Disc(int size, float inner, float outer)
+        internal static Sprite Disc(int size, float inner, float outer)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size];

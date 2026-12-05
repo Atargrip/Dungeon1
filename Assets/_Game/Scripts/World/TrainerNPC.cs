@@ -281,10 +281,12 @@ namespace DungeonJam
                 Juice.Sparks(transform.position + Vector3.up * 3.4f, new Color(1f, 0.85f, 0.25f), 8, 3f);
             }
             calloutTimer -= Time.deltaTime;
-            bool near = ready && dist <= TalkRadius + 1.2f;
-            bool show = ready && (near || (calloutTimer > 0f && dist <= Def.sightRange + 2f));
+            bool near = dist <= TalkRadius;
+            bool business = QuestManager.Instance != null && QuestManager.Instance.HasBusiness(Def.name);
+            if (near) InteractPrompt.Show(transform.position + Vector3.up * 3.3f, ready && !business ? "бросить вызов" : "говорить");
+            bool show = ready && !near && calloutTimer > 0f && dist <= Def.sightRange + 2f;
             if (!show) { HideCallout(); return; }
-            string text = near ? "<color=#FFD966>[E / B]</color> бросить вызов" : "Эй! Сыграем?";
+            const string text = "Эй! Сыграем?";
             if (callout.text != text) callout.text = text;
             if (!callout.gameObject.activeSelf) callout.gameObject.SetActive(true);
             callout.transform.localPosition = new Vector3(0f, 4.3f + Mathf.Sin(Time.time * 2.5f) * 0.08f, 0f);

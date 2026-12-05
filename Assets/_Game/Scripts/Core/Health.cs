@@ -136,16 +136,9 @@ namespace DungeonJam
         {
             Vector3 pos = transform.position + Vector3.up * 2.3f;
             int value = Mathf.Max(1, Mathf.RoundToInt(info.amount));
-            if (team == Team.Player)
-                DamageNumbers.Spawn(pos, value.ToString(), new Color(1f, 0.35f, 0.3f));
-            else if (info.isCrit)
-                DamageNumbers.Spawn(pos, value + "!", new Color(1f, 0.85f, 0.2f), 1.6f);
-            else if (info.element == DamageElement.Fire)
-                DamageNumbers.Spawn(pos, value.ToString(), new Color(1f, 0.55f, 0.2f), info.isProc ? 0.7f : 1f);
-            else if (info.element == DamageElement.Lightning)
-                DamageNumbers.Spawn(pos, value.ToString(), new Color(0.6f, 0.85f, 1f), info.isProc ? 0.8f : 1f);
-            else
-                DamageNumbers.Spawn(pos, value.ToString(), Color.white, info.isProc ? 0.75f : 1f);
+            // Урон всегда белый с чёрной обводкой; крит — крупнее и с «!».
+            if (info.isCrit) DamageNumbers.Spawn(pos, value + "!", Color.white, 1.6f);
+            else DamageNumbers.Spawn(pos, value.ToString(), Color.white, info.isProc ? 0.75f : 1f);
         }
 
         public void Heal(float amount, bool showNumber = true)

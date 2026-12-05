@@ -27,7 +27,8 @@ namespace DungeonJam
 
         private Transform root;
         private GameObject panel;
-        private Text speakerText, bodyText, nextHint, skipText;
+        private Text speakerText, bodyText;
+        private PromptText nextHint, skipText;
         private Image accent, skipFill;
         private RectTransform portraitBox, barkPortraitBox;
         private Image portraitBg, barkPortraitBg;
@@ -40,7 +41,8 @@ namespace DungeonJam
         private Text caption;
         private GameObject letter;
         private Image letterDim, letterPaper;
-        private Text letterTitle, letterBody, letterSign, letterHint;
+        private Text letterTitle, letterBody, letterSign;
+        private PromptText letterHint;
         private int bodyMax, barkMax, letterMax; // заданные размеры шрифта — Fit уменьшает от них
         private readonly Queue<Bark> barks = new Queue<Bark>();
         private bool barkRunning;
@@ -90,10 +92,12 @@ namespace DungeonJam
             accent.sprite = UIStyle.FadeSprite();
             bodyText = HUD.Txt("Body", bg.rectTransform, "", 31, TextAnchor.UpperLeft, UIStyle.TextColor);
             HUD.Stretch(bodyText.rectTransform, 40f, 72f, 44f, 42f);
-            nextHint = HUD.Txt("Next", bg.rectTransform, $"{UIStyle.Key("Enter")} / {UIStyle.Key("A")} »", 19, TextAnchor.LowerRight, UIStyle.KeyColor);
-            HUD.Stretch(nextHint.rectTransform, 40f, 40f, 30f, 16f);
-            skipText = HUD.Txt("Skip", bg.rectTransform, "[удерживайте Esc / B] — пропустить", 18, TextAnchor.LowerLeft, new Color(0.82f, 0.8f, 0.76f));
-            HUD.Stretch(skipText.rectTransform, 40f, 40f, 30f, 16f);
+            nextHint = PromptText.Create(bg.rectTransform, 20, UIStyle.KeyColor, TextAnchor.LowerRight);
+            HUD.Place(nextHint.Rect, new Vector2(1f, 0f), new Vector2(-30f, 12f), new Vector2(10f, 10f), new Vector2(1f, 0f));
+            nextHint.Set("{confirm} »");
+            skipText = PromptText.Create(bg.rectTransform, 18, new Color(0.82f, 0.8f, 0.76f), TextAnchor.LowerLeft);
+            HUD.Place(skipText.Rect, new Vector2(0f, 0f), new Vector2(40f, 12f), new Vector2(10f, 10f), new Vector2(0f, 0f));
+            skipText.Set("удерживайте {back} — пропустить");
             skipFill = HUD.Img("SkipFill", bg.rectTransform, new Color(1f, 0.85f, 0.4f, 0.8f));
             HUD.Place(skipFill.rectTransform, new Vector2(0f, 0f), new Vector2(10f, 10f), new Vector2(0f, 3f), new Vector2(0f, 0f));
             panel.SetActive(false);
@@ -153,8 +157,9 @@ namespace DungeonJam
             }
             else
             {
-                foreach (var t in new[] { speakerText.rectTransform, bodyText.rectTransform, skipText.rectTransform })
+                foreach (var t in new[] { speakerText.rectTransform, bodyText.rectTransform })
                     t.offsetMin = new Vector2(left, t.offsetMin.y);
+                skipText.Rect.anchoredPosition = new Vector2(left, skipText.Rect.anchoredPosition.y);
             }
             return slot;
         }
@@ -186,8 +191,8 @@ namespace DungeonJam
                 var o = t.GetComponent<Outline>();
                 if (o != null) Destroy(o);
             }
-            letterHint = HUD.Txt("Hint", letterDim.rectTransform, "", 24, TextAnchor.LowerCenter, new Color(1f, 0.85f, 0.5f));
-            HUD.Place(letterHint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(1400f, 36f), new Vector2(0.5f, 0f));
+            letterHint = PromptText.Create(letterDim.rectTransform, 24, new Color(1f, 0.85f, 0.5f), TextAnchor.LowerCenter);
+            HUD.Place(letterHint.Rect, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(10f, 10f), new Vector2(0.5f, 0f));
             letter.SetActive(false);
             letterMax = letterBody.fontSize;
         }
@@ -205,7 +210,8 @@ namespace DungeonJam
             letterBody.text = "";
             GameFont.Fit(letterBody, body, letterMax, 16);
             letterSign.text = "";
-            letterHint.text = "";
+            letterHint.Set("");
+            letterHint.Alpha = 1f;
             var paper = letterPaper.rectTransform;
             AudioManager.Play(SoundId.UiMove, 0.8f, 0.55f);
 
@@ -229,7 +235,7 @@ namespace DungeonJam
             float shown = 0f;
             int lastBlip = 0;
             body = body ?? "";
-            letterHint.text = "A / Enter — дописать      удерживайте Esc / B — пропустить";
+            letterHint.Set("{confirm} дописать      удерживайте {back} — пропустить");
             while (shown < body.Length)
             {
                 if (UpdateSkip()) { skipped = true; break; }
@@ -263,13 +269,13 @@ namespace DungeonJam
                 while (true)
                 {
                     if (UpdateSkip()) break;
-                    letterHint.text = "A / Enter — сложить письмо";
-                    letterHint.color = new Color(1f, 0.85f, 0.5f, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 5f));
+                    letterHint.Set("{confirm} сложить письмо");
+                    letterHint.Alpha = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 5f);
                     if (Time.unscaledTime > guard && AdvancePressed()) break;
                     yield return null;
                 }
             }
-            letterHint.text = "";
+            letterHint.Set("");
             AudioManager.Play(SoundId.UiMove, 0.8f, 0.45f);
             for (float t = 0f; t < 0.35f; t += Time.unscaledDeltaTime)
             {
@@ -344,7 +350,7 @@ namespace DungeonJam
                 LineShown?.Invoke(line.speaker);
                 accent.color = line.color;
                 var face = ShowPortrait(line, line.speaker, line.color, false);
-                nextHint.enabled = false;
+                nextHint.gameObject.SetActive(false);
                 float shown = 0f;
                 int lastBlip = 0;
                 while (shown < full.Length)
@@ -364,13 +370,13 @@ namespace DungeonJam
                 }
                 if (skipped) break;
                 bodyText.text = full;
-                nextHint.enabled = true;
+                nextHint.gameObject.SetActive(true);
                 guard = Mathf.Max(guard, Time.unscaledTime + 0.15f);
                 while (true)
                 {
                     if (face != null) { face.Touch(); face.Talk = 0f; }
                     if (UpdateSkip()) { skipped = true; break; }
-                    nextHint.color = new Color(1f, 0.85f, 0.5f, 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 6f));
+                    nextHint.Alpha = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 6f);
                     if (Time.unscaledTime > guard && AdvancePressed()) break;
                     yield return null;
                 }

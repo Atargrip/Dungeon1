@@ -46,7 +46,7 @@ namespace DungeonJam
 
         private void Start()
         {
-            label = WorldText.Create(transform, new Vector3(0f, 3.4f, 0f), "Лавка\n<size=45>[E] торговать</size>", new Color(1f, 0.85f, 0.4f), 0.55f);
+            label = WorldText.Create(transform, new Vector3(0f, 3.4f, 0f), "Лавка", new Color(1f, 0.85f, 0.4f), 0.55f);
         }
 
         private void OnDestroy()
@@ -75,6 +75,7 @@ namespace DungeonJam
                 bool near = CombatUtil.Flat(gm.Hero.transform.position - transform.position).magnitude <= InteractRadius;
                 if (label != null) label.gameObject.SetActive(near);
                 if (!near || TrainerNPC.Busy || (DialogueUI.Instance != null && DialogueUI.Instance.IsModalActive)) return;
+                InteractPrompt.Show(transform.position + Vector3.up * 3.9f, "торговать");
                 if (gm.HeroInput != null && gm.HeroInput.InteractPressed) Open(gm);
                 return;
             }

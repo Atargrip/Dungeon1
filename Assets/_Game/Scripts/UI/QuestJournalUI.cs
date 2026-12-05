@@ -71,8 +71,9 @@ namespace DungeonJam
             detailBody = HUD.Txt("DetailBody", panel, "", 21, TextAnchor.UpperLeft, Parchment);
             HUD.Place(detailBody.rectTransform, new Vector2(0f, 1f), new Vector2(500f, -140f), new Vector2(740f, 500f), new Vector2(0f, 1f));
 
-            var foot = HUD.Txt("Foot", panel, "↑/↓ — выбор  ·  J / Select / Esc — закрыть", 18, TextAnchor.LowerRight, Dim);
-            HUD.Place(foot.rectTransform, new Vector2(1f, 0f), new Vector2(-28f, 18f), new Vector2(800f, 30f), new Vector2(1f, 0f));
+            var foot = PromptText.Create(panel, 20, Dim, TextAnchor.LowerRight);
+            HUD.Place(foot.Rect, new Vector2(1f, 0f), new Vector2(-28f, 16f), new Vector2(10f, 10f), new Vector2(1f, 0f));
+            foot.Set("{ud} выбор   {journal} закрыть");
 
             root.gameObject.SetActive(false);
         }
