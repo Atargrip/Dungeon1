@@ -67,6 +67,10 @@ namespace DungeonJam
         private readonly List<Poi> pois = new List<Poi>();
         private float poiTimer;
         private Vector3? target;
+        /// <summary>Куда идти: цель отслеживаемого задания, а без неё — ближайший, кто даёт новое задание.</summary>
+        public Vector3? QuestTarget => target;
+        public bool TargetIsOffer { get; private set; }
+        public bool MiniVisible => miniRoot != null && miniRoot.gameObject.activeSelf;
         private TrainerNPC[] trainerNpcs;
         private TalkNPC[] talkNpcs;
         private WorldChest[] chests;
@@ -84,6 +88,7 @@ namespace DungeonJam
 
         private void Start()
         {
+            gameObject.AddComponent<QuestBeacon>();
             data = WorldMapData.Load();
             var spr = Resources.Load<Sprite>(WorldMapData.TexturePath);
             mapTex = spr != null ? spr.texture : null;
@@ -127,7 +132,7 @@ namespace DungeonJam
         {
             float d = MiniRadius * 2f;
             miniRoot = HUD.NewRect("MiniMap", parent);
-            HUD.Place(miniRoot, new Vector2(0f, 1f), new Vector2(34f, -118f), new Vector2(d + 12f, d + 12f), new Vector2(0f, 1f));
+            HUD.Place(miniRoot, new Vector2(1f, 1f), new Vector2(-34f, -22f), new Vector2(d + 12f, d + 12f), new Vector2(1f, 1f));
 
             var rim = HUD.Img("Rim", miniRoot, new Color(0.22f, 0.14f, 0.08f, 0.95f));
             rim.sprite = sCircle;
@@ -324,7 +329,8 @@ namespace DungeonJam
 
             float yaw = IsoCameraRig.Instance != null ? IsoCameraRig.Instance.yaw : 45f;
             var hp = new Vector2(hero.transform.position.x, hero.transform.position.z);
-            var fwd = new Vector2(hero.transform.forward.x, hero.transform.forward.z);
+            // Корень героя не вращается — поворачивается только модель; взгляд хранится в Facing.
+            var fwd = new Vector2(hero.Facing.x, hero.Facing.z);
 
             if (showMini) DrawMini(hp, fwd, yaw);
             if (showBig)
@@ -552,6 +558,25 @@ namespace DungeonJam
             if (data.windmill != Vector2.zero) Add(new Vector3(data.windmill.x, 0f, data.windmill.y), sMill, new Color(0.45f, 0.3f, 0.18f), 1f, default);
 
             target = FindTarget(gm, qm);
+            TargetIsOffer = !target.HasValue;
+            if (!target.HasValue) target = NearestOffer(gm, qm);
+        }
+
+        private Vector3? NearestOffer(GameManager gm, QuestManager qm)
+        {
+            if (qm == null || gm.Hero == null) return null;
+            Vector3? best = null;
+            float bd = float.MaxValue;
+            var hp = gm.Hero.transform.position;
+            void Try(string id, Vector3 pos)
+            {
+                if (qm.MarkerFor(id) != QuestManager.Marker.Offer) return;
+                float d = (pos - hp).sqrMagnitude;
+                if (d < bd) { bd = d; best = pos; }
+            }
+            if (talkNpcs != null) foreach (var n in talkNpcs) if (n != null) Try(n.npcId, n.transform.position);
+            if (trainerNpcs != null) foreach (var t in trainerNpcs) if (t != null && t.Def != null) Try(t.Def.name, t.transform.position);
+            return best;
         }
 
         private (string glyph, Color color) Marker(QuestManager qm, string id)
@@ -770,7 +795,7 @@ namespace DungeonJam
             sDot = Disc(16, 0f, 1f);
         }
 
-        private static Sprite Pix(params string[] rows)
+        internal static Sprite Pix(params string[] rows)
         {
             int h = rows.Length, w = rows[0].Length;
             int tw = w + 2, th = h + 2;

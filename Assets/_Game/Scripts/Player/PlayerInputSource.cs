@@ -20,6 +20,10 @@ namespace DungeonJam
         public abstract bool UseItemPressed { get; }
         public abstract int SlotDelta { get; }
         public virtual int DirectSlot => -1;
+        /// <summary>Быстрое применение слота сумки (как в Elden Ring): D-pad ↑→↓← или 1-4. -1 — не нажато.</summary>
+        public virtual int QuickSlot => DirectSlot;
+        protected static int Dpad(Gamepad g) =>
+            g.dpad.up.wasPressedThisFrame ? 0 : g.dpad.right.wasPressedThisFrame ? 1 : g.dpad.down.wasPressedThisFrame ? 2 : g.dpad.left.wasPressedThisFrame ? 3 : -1;
         public abstract bool ConfirmPressed { get; }
         public abstract bool BackPressed { get; }
         public abstract int MenuHorizontal { get; }
@@ -224,6 +228,16 @@ namespace DungeonJam
         public override bool InteractHeld => kb.InteractHeld || AnyPad(g => g.buttonEast.isPressed);
         public override bool UseItemPressed => kb.UseItemPressed || AnyPad(g => g.leftShoulder.wasPressedThisFrame);
         public override int SlotDelta => kb.SlotDelta;
+        public override int QuickSlot
+        {
+            get
+            {
+                int k = kb.DirectSlot;
+                if (k >= 0) return k;
+                foreach (var g in Gamepad.all) { int d = Dpad(g); if (d >= 0) return d; }
+                return -1;
+            }
+        }
         public override bool ConfirmPressed => kb.ConfirmPressed || AnyPad(g => g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame);
         public override bool BackPressed => kb.BackPressed || AnyPad(g => g.buttonEast.wasPressedThisFrame);
         public override bool TogglePressed => kb.TogglePressed || AnyPad(g => g.buttonNorth.wasPressedThisFrame);
@@ -284,7 +298,8 @@ namespace DungeonJam
         public override bool InteractPressed => pad.buttonEast.wasPressedThisFrame;
         public override bool InteractHeld => pad.buttonEast.isPressed;
         public override bool UseItemPressed => pad.leftShoulder.wasPressedThisFrame;
-        public override int SlotDelta => pad.dpad.left.wasPressedThisFrame ? -1 : pad.dpad.right.wasPressedThisFrame ? 1 : 0;
+        public override int SlotDelta => 0; // D-pad занят быстрыми слотами
+        public override int QuickSlot => Dpad(pad);
         public override bool ConfirmPressed => pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame;
         public override bool BackPressed => pad.buttonEast.wasPressedThisFrame;
         public override bool TogglePressed => pad.buttonNorth.wasPressedThisFrame;

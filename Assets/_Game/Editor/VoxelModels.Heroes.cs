@@ -72,7 +72,8 @@ namespace DungeonJam.EditorTools
                          .Box(new Vector3(0f, 0.57f, 0f), new Vector3(0.48f, 0.05f, 0.48f), P.clothRed);
                         break;
                     case Hat.Hood:
-                        v.Box(new Vector3(0f, 0.32f, -0.03f), new Vector3(0.52f, 0.5f, 0.5f), l.accent)
+                        // Передняя грань на 0.02 позади лица (0.22): иначе капюшон и кожа в одной плоскости — мерцают.
+                        v.Box(new Vector3(0f, 0.32f, -0.04f), new Vector3(0.52f, 0.5f, 0.48f), l.accent)
                          .Box(new Vector3(0f, 0.6f, -0.1f), new Vector3(0.38f, 0.14f, 0.38f), l.accent);
                         break;
                     case Hat.Cap:

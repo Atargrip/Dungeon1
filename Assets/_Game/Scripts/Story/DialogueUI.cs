@@ -92,7 +92,7 @@ namespace DungeonJam
             HUD.Stretch(bodyText.rectTransform, 40f, 72f, 44f, 42f);
             nextHint = HUD.Txt("Next", bg.rectTransform, $"{UIStyle.Key("Enter")} / {UIStyle.Key("A")} »", 19, TextAnchor.LowerRight, UIStyle.KeyColor);
             HUD.Stretch(nextHint.rectTransform, 40f, 40f, 30f, 16f);
-            skipText = HUD.Txt("Skip", bg.rectTransform, "[удерживайте Esc / B] — пропустить", 16, TextAnchor.LowerLeft, new Color(0.62f, 0.6f, 0.58f));
+            skipText = HUD.Txt("Skip", bg.rectTransform, "[удерживайте Esc / B] — пропустить", 18, TextAnchor.LowerLeft, new Color(0.82f, 0.8f, 0.76f));
             HUD.Stretch(skipText.rectTransform, 40f, 40f, 30f, 16f);
             skipFill = HUD.Img("SkipFill", bg.rectTransform, new Color(1f, 0.85f, 0.4f, 0.8f));
             HUD.Place(skipFill.rectTransform, new Vector2(0f, 0f), new Vector2(10f, 10f), new Vector2(0f, 3f), new Vector2(0f, 0f));
@@ -432,7 +432,7 @@ namespace DungeonJam
                 barkPanel.SetActive(true);
                 var face = ShowPortrait(null, b.speaker, b.color, true);
                 LineShown?.Invoke(b.speaker);
-                string head = $"<color=#{ColorUtility.ToHtmlStringRGB(b.color)}><b>{b.speaker}:</b></color>  ";
+                string head = $"<color=#{ColorUtility.ToHtmlStringRGB(b.color)}>{b.speaker}:</color>  ";
                 GameFont.Fit(barkText, head + b.text, barkMax, 14);
                 float shown = 0f;
                 int lastBlip = 0;

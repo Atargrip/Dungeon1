@@ -44,12 +44,12 @@ namespace DungeonJam
             col.radius = 0.45f;
 
             string title = string.IsNullOrEmpty(def.title) ? "" : $"<size=45>{def.title}</size>\n";
-            nameLabel = WorldText.Create(transform, new Vector3(0f, 2.75f, 0f), title + def.displayName, def.color, 0.55f);
+            nameLabel = WorldText.Create(transform, new Vector3(0f, 2.75f, 0f), title + def.displayName, Color.Lerp(def.color, Color.white, 0.35f), 0.62f);
             mark = WorldText.Create(transform, new Vector3(0f, 3.6f, 0f), "!", new Color(1f, 0.85f, 0.25f), 1.6f);
             mark.gameObject.SetActive(false);
             questMark = WorldText.Create(transform, new Vector3(0f, 3.55f, 0f), "!", new Color(1f, 0.85f, 0.25f), 1.4f);
             questMark.gameObject.SetActive(false);
-            callout = WorldText.Create(transform, new Vector3(0f, 4.3f, 0f), "", new Color(1f, 0.92f, 0.6f), 0.5f);
+            callout = WorldText.Create(transform, new Vector3(0f, 4.3f, 0f), "", new Color(1f, 0.92f, 0.6f), 0.62f);
             callout.gameObject.SetActive(false);
             if (QuestManager.Instance != null) QuestManager.Instance.RegisterNpc(def.name, def.displayName, def.color);
             RefreshLabel();

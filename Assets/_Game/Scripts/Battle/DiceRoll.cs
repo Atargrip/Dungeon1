@@ -16,11 +16,18 @@ namespace DungeonJam
         {
             var gm = GameManager.Instance;
             var prefab = gm != null && gm.theme != null ? gm.theme.dice : null;
+            // Бросок: из-за края поля, с силой к точке приземления и сильным вращением.
+            throwDir = CombatUtil.Flat(throwDir).normalized;
+            if (throwDir.sqrMagnitude < 0.01f) throwDir = Vector3.forward;
+            Vector3 start = landAt - throwDir * 3.5f + Vector3.up * 3.5f;
+            var startRot = Random.rotationUniform;
+            // Создаём сразу в точке броска: иначе Rigidbody с интерполяцией кадр держит позу (0,0,0) — кубик «телепортируется».
             GameObject die;
-            if (prefab != null) die = Object.Instantiate(prefab);
+            if (prefab != null) die = Object.Instantiate(prefab, start, startRot);
             else
             {
                 die = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                die.transform.SetPositionAndRotation(start, startRot);
                 die.transform.localScale = Vector3.one * 0.9f;
                 die.GetComponent<MeshRenderer>().sharedMaterial = VFX.CreateMaterial(tint * 1.5f);
             }
@@ -58,11 +65,8 @@ namespace DungeonJam
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             die.AddComponent<DiceClack>();
 
-            // Бросок: из-за края поля, с силой к точке приземления и сильным вращением.
-            throwDir = CombatUtil.Flat(throwDir).normalized;
-            if (throwDir.sqrMagnitude < 0.01f) throwDir = Vector3.forward;
-            Vector3 start = landAt - throwDir * 3.5f + Vector3.up * 3.5f;
-            die.transform.SetPositionAndRotation(start, Random.rotationUniform);
+            rb.position = start;
+            rb.rotation = startRot;
             rb.linearVelocity = throwDir * Random.Range(4.5f, 6f) + Vector3.down * 1.5f;
             rb.angularVelocity = Random.onUnitSphere * Random.Range(18f, 28f);
             // Бросок: вспышка у руки, свист и светящийся след в полёте.

@@ -375,6 +375,12 @@ namespace DungeonJam.Diorama.EditorTools
 
             float yaw = c.bridgeAlongX ? 90f : 0f;
             Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+            // Сосед с той же стороны, куда B() ставит бортик (q поворачивает локальный X): иначе у моста в 2 клетки бортики сходятся к середине.
+            DioramaCell SideCell(int side)
+            {
+                Vector3 wd = q * new Vector3(side, 0f, 0f);
+                return At(x + Mathf.RoundToInt(wd.x), z + Mathf.RoundToInt(wd.z));
+            }
             void B(Vector3 lp, Vector3 sz, Material m, float extraYaw = 0f) =>
                 solid.Box(center + q * lp, sz, m, new Vector3(0f, yaw + extraYaw, 0f), false, seed);
 
@@ -394,7 +400,7 @@ namespace DungeonJam.Diorama.EditorTools
                 // Руническая золотая полоса и бортики на краях по сторонам прохода
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    var nSide = At(x + (c.bridgeAlongX ? 0 : side), z + (c.bridgeAlongX ? side : 0));
+                    var nSide = SideCell(side);
                     bool outerEdge = !IsBridge(nSide.surface);
                     if (outerEdge)
                     {
@@ -418,7 +424,7 @@ namespace DungeonJam.Diorama.EditorTools
                 float postBottom = overWater ? c.h - 0.85f : Mathf.Max(c.baseY, c.h - 4.0f);
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    var nSide = At(x + (c.bridgeAlongX ? 0 : side), z + (c.bridgeAlongX ? side : 0));
+                    var nSide = SideCell(side);
                     if (IsBridge(nSide.surface)) continue;
                     B(new Vector3(side * 0.92f, c.h + 0.72f, 0f), new Vector3(0.12f, 0.1f, CellSize), p.planksDark);
                     foreach (float end in new[] { -0.85f, 0.85f })

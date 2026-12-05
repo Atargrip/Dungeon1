@@ -142,6 +142,9 @@ namespace DungeonJam
             var dir = Quaternion.Euler(framing == PortraitFraming.Bust ? 6f : 10f, -24f, 0f) * Vector3.forward;
             camGo.transform.position = focus + dir * dist;
             camGo.transform.LookAt(focus);
+            // Плоскости отсечения вплотную к модели: точность глубины выше, близкие грани коробок не мерцают.
+            cam.nearClipPlane = Mathf.Max(0.1f, dist - h * 1.2f);
+            cam.farClipPlane = dist + h * 1.2f;
 
             // Свой свет: тёплый ключевой спереди-слева и холодный контровой сзади.
             AddLight(spot, focus + Quaternion.Euler(20f, -55f, 0f) * Vector3.forward * 2.2f + Vector3.up * 0.4f, new Color(1f, 0.92f, 0.8f), 3.2f, h);

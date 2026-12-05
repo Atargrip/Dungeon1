@@ -46,7 +46,7 @@ namespace DungeonJam
             cap.radius = 0.45f;
 
             string t = string.IsNullOrEmpty(title) ? "" : $"<size=45>{title}</size>\n";
-            nameLabel = WorldText.Create(transform, new Vector3(0f, 2.75f, 0f), t + displayName, color, 0.55f);
+            nameLabel = WorldText.Create(transform, new Vector3(0f, 2.75f, 0f), t + displayName, Color.Lerp(color, Color.white, 0.35f), 0.62f);
             marker = WorldText.Create(transform, new Vector3(0f, 3.5f, 0f), "!", new Color(1f, 0.85f, 0.25f), 1.6f);
             marker.gameObject.SetActive(false);
             if (QuestManager.Instance != null) QuestManager.Instance.RegisterNpc(npcId, displayName, color);

@@ -642,6 +642,50 @@ namespace DungeonJam.Diorama.EditorTools
                 Put((px + pz) % 2 == 0 ? k.snowPineA : k.snowPineB, mountainProps, px, pz, Y(px, pz), Hash(px, pz, 77) * 360f);
             }
 
+            // --- Густая трава на зелёных клетках деревни и луга (детерминированно, мимо построек и деревьев) ---
+            var blockers = new List<Bounds>();
+            foreach (var grp in new[] { structures, villageProps, nature })
+                foreach (var r in grp.GetComponentsInChildren<Renderer>())
+                {
+                    var bb = r.bounds;
+                    bb.Expand(new Vector3(0.8f, 0f, 0.8f));
+                    blockers.Add(bb);
+                }
+            static bool IsGreen(SurfaceKind s) => s == SurfaceKind.Grass || s == SurfaceKind.GrassLush || s == SurfaceKind.GrassMeadow;
+            bool Blocked(Vector3 wp)
+            {
+                foreach (var bb in blockers)
+                    if (wp.x > bb.min.x && wp.x < bb.max.x && wp.z > bb.min.z && wp.z < bb.max.z) return true;
+                return false;
+            }
+            for (int z = 0; z < Depth; z++)
+                for (int x = 0; x < Width; x++)
+                {
+                    var c = grid[x, z];
+                    bool meadow = c.surface == SurfaceKind.GrassMeadow;
+                    if (c.h < 0 || !IsGreen(c.surface)) continue;
+                    // Куст шире клетки: ставим только если вокруг тоже трава той же высоты — иначе листья лезут на воду, тропы и мосты.
+                    bool inner = true;
+                    for (int dz = -1; dz <= 1 && inner; dz++)
+                        for (int dx = -1; dx <= 1 && inner; dx++)
+                        {
+                            int nx = x + dx, nz = z + dz;
+                            inner = nx >= 0 && nz >= 0 && nx < Width && nz < Depth && grid[nx, nz].h == c.h && IsGreen(grid[nx, nz].surface);
+                        }
+                    if (!inner) continue;
+                    for (int i = 0; i < 2; i++)
+                    {
+                        int hx = x * 4 + i;
+                        if (Hash(hx, z, 91) > (meadow ? 0.75f : 0.55f)) continue;
+                        var prefab = Hash(hx, z, 94) < (meadow ? 0.3f : 0.15f) ? k.flowerPatch : k.tallGrass;
+                        var go = Put(prefab, nature, x + (Hash(hx, z, 92) - 0.5f) * 0.8f, z + (Hash(hx, z, 93) - 0.5f) * 0.8f,
+                            Y(x, z), Hash(hx, z, 95) * 360f, 1.4f + Hash(hx, z, 96) * 0.8f); // крупнее: с изометрической камеры мелкие кустики не видны
+                        if (go == null) continue;
+                        if (Blocked(go.transform.position)) Object.DestroyImmediate(go);
+                        else go.isStatic = true;
+                    }
+                }
+
             // --- Маркеры для игровой привязки ---
             Transform Mk(string name, float gx, float gz, float y, float yaw = 0f)
             {

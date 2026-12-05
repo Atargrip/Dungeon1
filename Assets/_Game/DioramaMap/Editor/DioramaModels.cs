@@ -45,9 +45,9 @@ namespace DungeonJam.Diorama.EditorTools
             EnsureDirs();
             var p = new Pal();
 
-            p.grass = MatN("D_Grass", GrassTex("D_Grass", 101, Hex("4e842c"), Hex("639d36"), Hex("79b543")), 0.08f);
+            p.grass = MatN("D_Grass", GrassTex("D_Grass", 101, Hex("4e842c"), Hex("639d36"), Hex("79b543"), Hex("f4f1e0"), 0.006f), 0.08f);
             p.grassLush = MatN("D_GrassLush", GrassTex("D_GrassLush", 103, Hex("3c7225"), Hex("518d30"), Hex("68a83e"), Hex("f3d85b"), 0.01f), 0.08f);
-            p.grassMeadow = MatN("D_GrassMeadow", GrassTex("D_GrassMeadow", 105, Hex("639932"), Hex("7cb33d"), Hex("9ac94d"), Hex("f25f4c"), 0.012f), 0.08f);
+            p.grassMeadow = MatN("D_GrassMeadow", GrassTex("D_GrassMeadow", 105, Hex("639932"), Hex("7cb33d"), Hex("9ac94d"), Hex("f25f4c"), 0.02f), 0.08f);
             p.path = MatN("D_Path", SoilTex("D_Path", 107, Hex("7f603c"), Hex("98764c"), Hex("b28f61")), 0.08f);
             p.cobble = MatN("D_Cobble", CobbleTex("D_Cobble", 109, Hex("8a8b82"), Hex("484944")), 0.16f);
             p.cobbleMoss = MatN("D_CobbleMoss", CobbleTex("D_CobbleMoss", 111, Hex("7d8274"), Hex("3f4338"), Hex("4e7e32"), 0.45f), 0.14f);

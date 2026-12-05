@@ -125,10 +125,10 @@ namespace DungeonJam
             Color ec = EggInfo.Color(a.Lot);
             eggIcon.color = ec;
             eggTop.color = ec;
-            aLot.text = $"<b><color=#{ColorUtility.ToHtmlStringRGB(ec)}>{EggInfo.Name(a.Lot)}</color></b>\n" +
+            aLot.text = $"<color=#{ColorUtility.ToHtmlStringRGB(ec)}>{EggInfo.Name(a.Lot)}</color>\n" +
                         $"<size=19>Вылупится: {EggInfo.PoolText(gm, a.Lot)}\nЗреет побед: {EggInfo.Wins(a.Lot)}  ·  шаг ставки {a.Step}</size>";
             aPrice.text = a.HasBids ? $"{a.Price} <size=26>золота</size>" : $"от {a.Price} <size=26>золота</size>";
-            aLeader.text = a.LeaderIsPlayer ? "Лидирует: <color=#7CFC7C><b>ты</b></color>"
+            aLeader.text = a.LeaderIsPlayer ? "Лидирует: <color=#7CFC7C>ты</color>"
                 : a.Leader != null ? $"Лидирует: <color=#{ColorUtility.ToHtmlStringRGB(a.Leader.color)}>{a.Leader.name}</color>"
                 : "<color=#aaaaaa>Ставок пока нет</color>";
             bool bidding = a.State == AuctionHouse.Phase.Bidding;
@@ -165,7 +165,7 @@ namespace DungeonJam
                 string col = ColorUtility.ToHtmlStringRGB(EggInfo.Color(e.rarity));
                 string state = e.Ready ? "<color=#7CFC7C>ГОТОВО — вылупить!</color>"
                     : $"ещё побед: {e.winsLeft}  ·  <size=19>ускорить: {EggInfo.SpeedCost(e.rarity)} золота</size>";
-                iRowText[i].text = $"<b><color=#{col}>{EggInfo.Name(e.rarity)}</color></b>  {state}\n<size=18><color=#aaaaaa>{EggInfo.PoolText(gm, e.rarity)}</color></size>";
+                iRowText[i].text = $"<color=#{col}>{EggInfo.Name(e.rarity)}</color>  {state}\n<size=18><color=#aaaaaa>{EggInfo.PoolText(gm, e.rarity)}</color></size>";
                 float total = Mathf.Max(1, e.winsTotal);
                 iRowBar[i].rectTransform.anchorMax = new Vector2(Mathf.Clamp01(1f - e.winsLeft / total), 1f);
                 iRowBar[i].color = e.Ready ? new Color(0.45f, 0.9f, 0.4f) : Gold;

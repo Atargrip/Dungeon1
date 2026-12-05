@@ -54,7 +54,7 @@ namespace DungeonJam
             HUD.Stretch(header.rectTransform, 22f, 10f, 14f, 100f);
             body = HUD.Txt("Body", bg.rectTransform, "", 25, TextAnchor.UpperLeft, Color.white);
             HUD.Stretch(body.rectTransform, 22f, 36f, 14f, 26f);
-            footer = HUD.Txt("Footer", bg.rectTransform, "", 14, TextAnchor.LowerLeft, new Color(0.6f, 0.6f, 0.65f));
+            footer = HUD.Txt("Footer", bg.rectTransform, "", 17, TextAnchor.LowerLeft, new Color(0.82f, 0.8f, 0.85f));
             HUD.Stretch(footer.rectTransform, 22f, 100f, 14f, 8f);
             panel.SetActive(false);
         }
@@ -80,7 +80,7 @@ namespace DungeonJam
             return kb ? keyboard : gamepad;
         }
 
-        private static string K(string s) => $"<color=#FFD24D><b>{s}</b></color>";
+        private static string K(string s) => $"<color=#FFD24D>{s}</color>";
 
         // ---------------- Обучение в первой партии ----------------
         /// <summary>Пошаговое обучение управлению героем на доске (первая партия).</summary>
@@ -202,7 +202,7 @@ namespace DungeonJam
             if (gm.State == GameState.Overworld)
             {
                 if (!gm.IntroDone) return;
-                ShowOnce("goal", $"Гуляйте по деревне. Игроки с {K("!")} сами вызовут вас на партию,\nк остальным подойдите и нажмите {K(Keys("E", "X"))}.");
+                ShowOnce("goal", $"Гуляйте по деревне. Игроки с {K("!")} сами вызовут вас на партию,\nк остальным подойдите и нажмите {K(Keys("E", "B"))}.");
                 foreach (var c in gm.Deck)
                     if (c.unspent > 0)
                     {
@@ -212,7 +212,7 @@ namespace DungeonJam
                 if (VillageShop.Current == null)
                     foreach (var shop in FindObjectsByType<VillageShop>(FindObjectsSortMode.None))
                         if (gm.Hero != null && (gm.Hero.transform.position - shop.transform.position).sqrMagnitude < 49f)
-                            ShowOnce("shop", $"Лавка: зелья и новые карты героев. {K(Keys("E", "X"))} — торговать.");
+                            ShowOnce("shop", $"Лавка: зелья и новые карты героев. {K(Keys("E", "B"))} — торговать.");
                 return;
             }
             // В бою.
@@ -222,7 +222,7 @@ namespace DungeonJam
                 for (int i = 0; i < Inventory.SlotCount; i++)
                     if (!p.Inventory.Slots[i].IsEmpty)
                     {
-                        ShowOnce("item", $"{K(Keys("F", "LB"))} — выпить зелье из сумки,\n{K(Keys("1–4 / колесо", "D-pad"))} — выбрать слот.");
+                        ShowOnce("item", $"{K(Keys("1–4", "крестовина"))} — сразу применить предмет из сумки:\nкаждому слоту своя кнопка.");
                         return;
                     }
             }

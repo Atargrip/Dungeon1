@@ -80,7 +80,11 @@ namespace DungeonJam
         {
             var s = Slots[Selected];
             if (s.IsEmpty || pc == null || pc.IsDowned) return;
-            if (!ApplyConsumable(s.item)) return;
+            if (!ApplyConsumable(s.item))
+            {
+                GameManager.Instance?.ShowMessage("Здоровье и так полное");
+                return;
+            }
             AudioManager.PlayAt(s.item.effect == ItemEffect.Bomb ? SoundId.Explosion : SoundId.ItemPickup, transform.position);
             s.count--;
             if (s.count <= 0) s.item = null;

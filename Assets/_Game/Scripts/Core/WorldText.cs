@@ -62,9 +62,51 @@ namespace DungeonJam
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.color = color;
-            go.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = tm.font.material;
+            mr.sortingOrder = 1;
             go.AddComponent<Billboard>();
+
+            // Тёмная тень под текстом: без неё подписи теряются на траве.
+            var sh = new GameObject("Shadow");
+            sh.transform.SetParent(go.transform, false);
+            var stm = sh.AddComponent<TextMesh>();
+            stm.font = tm.font;
+            stm.fontSize = tm.fontSize;
+            stm.anchor = tm.anchor;
+            stm.alignment = tm.alignment;
+            stm.color = new Color(0f, 0f, 0f, 0.85f);
+            var smr = sh.GetComponent<MeshRenderer>();
+            smr.sharedMaterial = tm.font.material;
+            smr.sortingOrder = 0;
+            go.AddComponent<TextShadow>().Init(tm, stm);
             return tm;
+        }
+    }
+
+    // Держит тень в такт с текстом (текст подписи меняют на лету). Цветовые теги убираем — тень чёрная.
+    public class TextShadow : MonoBehaviour
+    {
+        private static readonly System.Text.RegularExpressions.Regex ColorTag =
+            new System.Text.RegularExpressions.Regex("</?color[^>]*>");
+        private TextMesh src, dst;
+        private string last;
+
+        public void Init(TextMesh source, TextMesh shadow) { src = source; dst = shadow; Sync(); }
+
+        private void LateUpdate() => Sync();
+
+        private void Sync()
+        {
+            if (src == null || dst == null) return;
+            dst.characterSize = src.characterSize;
+            dst.gameObject.SetActive(src.gameObject.activeInHierarchy && src.GetComponent<MeshRenderer>().enabled);
+            dst.transform.localPosition = new Vector3(1f, -1f, 0f) * src.characterSize * 0.9f; // ~1 пиксель шрифта
+            float a = src.color.a * 0.85f;
+            if (!Mathf.Approximately(dst.color.a, a)) dst.color = new Color(0f, 0f, 0f, a);
+            if (last == src.text) return;
+            last = src.text;
+            dst.text = last == null ? null : ColorTag.Replace(last, "");
         }
     }
 

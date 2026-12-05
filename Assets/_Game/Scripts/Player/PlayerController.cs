@@ -259,8 +259,8 @@ namespace DungeonJam
         private void HandleInventoryInput()
         {
             if (Inventory == null) return;
-            int direct = Input.DirectSlot;
-            if (direct >= 0) Inventory.Select(direct);
+            int quick = Input.QuickSlot;
+            if (quick >= 0) { Inventory.Select(quick); Inventory.UseSelected(); return; }
             int delta = Input.SlotDelta;
             if (delta != 0) Inventory.Select(Inventory.Selected + delta);
             if (Input.UseItemPressed) Inventory.UseSelected();

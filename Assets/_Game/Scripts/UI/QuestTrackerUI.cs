@@ -32,7 +32,7 @@ namespace DungeonJam
 
             bg = UIStyle.Panel("QuestTracker", cgo.transform, FrameKind.Bronze, 2f);
             panel = bg.rectTransform;
-            HUD.Place(panel, new Vector2(1f, 1f), new Vector2(-24f, -22f), new Vector2(470f, 128f), new Vector2(1f, 1f));
+            HUD.Place(panel, new Vector2(0f, 1f), new Vector2(24f, -118f), new Vector2(470f, 128f), new Vector2(0f, 1f));
             stripe = HUD.Img("Stripe", panel, Color.clear);
             var sr = stripe.rectTransform;
             sr.anchorMin = new Vector2(0f, 0f);
@@ -41,7 +41,7 @@ namespace DungeonJam
             sr.sizeDelta = new Vector2(5f, 0f);
             sr.anchoredPosition = Vector2.zero;
 
-            caption = HUD.Txt("Caption", panel, "ЗАДАНИЕ  <size=13><color=#aaaaaa>J / Select — журнал</color></size>", 15, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.75f));
+            caption = HUD.Txt("Caption", panel, "ЗАДАНИЕ  <size=17><color=#D2CABA>J / Select — журнал</color></size>", 16, TextAnchor.UpperLeft, new Color(1f, 0.85f, 0.5f, 0.95f));
             HUD.Stretch(caption.rectTransform, 22f, 12f, 16f, 0f);
             title = HUD.Txt("Title", panel, "", 26, TextAnchor.UpperLeft, Gold);
             HUD.Stretch(title.rectTransform, 22f, 32f, 16f, 0f);
