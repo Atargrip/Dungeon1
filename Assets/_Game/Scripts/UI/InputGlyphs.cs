@@ -61,8 +61,6 @@ namespace DungeonJam
         private static readonly Color Hi = new Color(1f, 0.82f, 0.35f);
 
         private static Sprite disc, ring, round, roundRim, dpad, mouse, arrow, lines, squares;
-        internal static Sprite RoundSprite { get { Init(); return round; } }
-        internal static Sprite DiscSprite { get { Init(); return disc; } }
 
         public static bool IsAction(string name) => Actions.ContainsKey(name);
 

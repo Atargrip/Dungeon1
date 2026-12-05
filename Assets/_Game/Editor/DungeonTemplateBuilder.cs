@@ -2150,7 +2150,7 @@ public static class DungeonTemplateBuilder
 
         world.gates.Clear();
         world.gates.Add(new DioramaWorld.GateSpec { region = 0, center = new Vector3(67f, 3f, 50f), yaw = 90f, segments = 2, rune = false, wooden = true, openMessage = "Заграждение убрано — мост на Зелёный луг открыт!" });
-        world.gates.Add(new DioramaWorld.GateSpec { region = 1, center = new Vector3(134.6f, 4f, 44f), yaw = 90f, segments = 2, rune = true, openMessage = "Руны погасли — путь в Пещеру Эха открыт!" });
+        world.gates.Add(new DioramaWorld.GateSpec { region = 1, center = new Vector3(130.5f, 4f, 44f), yaw = 90f, segments = 2, rune = true, openMessage = "Руны погасли — путь в Пещеру Эха открыт!" });
         world.gates.Add(new DioramaWorld.GateSpec { region = 2, center = new Vector3(174f, 5f, 61f), yaw = 0f, segments = 2, rune = true, openMessage = "Настил к Вершине Вечного Мороза открыт!" });
 
         var items = data.chestItems ?? new ItemDefinition[0];

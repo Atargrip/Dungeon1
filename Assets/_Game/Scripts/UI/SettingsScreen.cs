@@ -207,62 +207,24 @@ namespace DungeonJam
         }
 
         // ---------------- Схемы управления ----------------
-        private PromptText Legend(Vector2 anchor, Vector2 pos, TextAnchor align, string text)
+        private PromptText Legend(Vector2 anchor, Vector2 pos, TextAnchor align, string text, int size = 24)
         {
-            var p = PromptText.Create(content, 24, UIStyle.TextColor, align);
+            var p = PromptText.Create(content, size, UIStyle.TextColor, align);
             HUD.Place(p.Rect, anchor, pos, new Vector2(10f, 10f), anchor);
-            p.GetComponent<VerticalLayoutGroup>().spacing = 8f;
+            p.GetComponent<VerticalLayoutGroup>().spacing = size / 3f;
             p.Set(text);
             return p;
         }
 
-        private RectTransform Glyph(RectTransform parent, string key, float h, float x, float y)
-        {
-            var g = InputGlyphs.Glyph(parent, key, h);
-            HUD.Place(g, new Vector2(0.5f, 0.5f), new Vector2(x, y), g.sizeDelta);
-            return g;
-        }
-
-        // Геймпад: силуэт по центру, слева и справа подписи кнопок.
+        // Геймпад: две колонки «кнопка — действие» по центру.
         private void BuildPadScheme()
         {
-            var pad = HUD.NewRect("Pad", content);
-            HUD.Place(pad, new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(480f, 360f));
-            // Корпус: обвод светлым, потом заливка тем же набором фигур чуть меньше.
-            void Body(Color c, float grow)
-            {
-                var round = InputGlyphs.RoundSprite;
-                var mid = HUD.Img("Body", pad, c);
-                mid.sprite = round;
-                mid.type = Image.Type.Sliced;
-                HUD.Place(mid.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(380f + grow, 190f + grow));
-                foreach (float sx in new[] { -1f, 1f })
-                {
-                    var grip = HUD.Img("Grip", pad, c);
-                    grip.sprite = InputGlyphs.DiscSprite;
-                    HUD.Place(grip.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(sx * 140f, -40f), new Vector2(190f + grow, 210f + grow));
-                }
-            }
-            Body(new Color(0.85f, 0.8f, 0.7f), 8f);
-            Body(new Color(0.13f, 0.12f, 0.13f), 0f);
-            Glyph(pad, "LT", 34f, -140f, 168f);
-            Glyph(pad, "RT", 34f, 140f, 168f);
-            Glyph(pad, "LB", 34f, -140f, 128f);
-            Glyph(pad, "RB", 34f, 140f, 128f);
-            Glyph(pad, "L", 62f, -130f, 50f);
-            Glyph(pad, "dpad", 62f, -70f, -40f);
-            Glyph(pad, "R", 62f, 70f, -40f);
-            Glyph(pad, "Select", 32f, -42f, 60f);
-            Glyph(pad, "Start", 32f, 42f, 60f);
-            Glyph(pad, "Y", 40f, 130f, 92f);
-            Glyph(pad, "X", 40f, 88f, 50f);
-            Glyph(pad, "B", 40f, 172f, 50f);
-            Glyph(pad, "A", 40f, 130f, 8f);
-
-            Legend(new Vector2(0f, 0.5f), new Vector2(0f, 0f), TextAnchor.MiddleLeft,
-                "{RT} атака\n{LB} питомец\n{L} движение\n{dpad} предметы сумки\n{Select} задания\n{R3} карта");
-            Legend(new Vector2(1f, 0.5f), new Vector2(0f, 0f), TextAnchor.MiddleRight,
-                "умение {RB}\nрывок, выбрать {A}\nговорить, назад {B}\nколода, кости {Y}\nприцел {R}\nпауза {Start}");
+            var l = Legend(new Vector2(0.5f, 0.5f), new Vector2(-40f, 0f), TextAnchor.MiddleLeft,
+                "{RT} атака\n{LB} питомец\n{RB} умение\n{L} движение\n{R} прицел\n{dpad} предметы сумки", 28);
+            l.Rect.pivot = new Vector2(1f, 0.5f);
+            var r = Legend(new Vector2(0.5f, 0.5f), new Vector2(40f, 0f), TextAnchor.MiddleLeft,
+                "{A} рывок, выбрать\n{B} говорить, назад\n{Y} колода, кости\n{Select} задания\n{R3} карта\n{Start} пауза", 28);
+            r.Rect.pivot = new Vector2(0f, 0.5f);
         }
 
         // Клавиатура: мини-клавиатура (нужные клавиши ярче) и мышь слева, подписи справа.
